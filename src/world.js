@@ -1,0 +1,2347 @@
+import * as THREE from 'three';
+import { createDeerModel } from './models.js';
+
+function flatMat(color, extra = {}) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.9,
+    metalness: 0.03,
+    flatShading: true,
+    ...extra
+  });
+}
+
+/**
+ * Properly disposes geometries & non-shared materials when tearing down maps, enemies, or projectiles.
+ * Never disposes shared procedural CanvasTextures from textures.js!
+ */
+export function disposeObject3D(root, keepTextures = null) {
+  if (!root) return;
+  const shared = keepTextures ? new Set(Object.values(keepTextures)) : null;
+  root.traverse((node) => {
+    if (node.geometry && typeof node.geometry.dispose === 'function') {
+      node.geometry.dispose();
+    }
+    if (node.material) {
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const m of mats) {
+        if (m.map && (!shared || !shared.has(m.map)) && typeof m.map.dispose === 'function') {
+          m.map.dispose();
+        }
+        if (typeof m.dispose === 'function') m.dispose();
+      }
+    }
+  });
+}
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+export const MAP_CATALOG = [
+  {
+    id: 'forest',
+    name: 'Redmont Forest',
+    subtitle: 'Dense Pines & Mossy Ruins',
+    description:
+      'Misty Araluen woodlands with thick pine brush, mossy stone arches, dirt trails, a raided border hamlet, and hidden bandit clearings.',
+    recommendedMissions: [1, 2, 3, 16],
+    accent: '#82c87e'
+  },
+  {
+    id: 'castle',
+    name: 'Castle Redmont',
+    subtitle: 'Stone Fortress & Courtyards',
+    description:
+      'High stone curtain walls, torch-lit inner courtyards, raised wooden walkways, and corner lookout towers. Blend your cloak into dark stone alcoves.',
+    recommendedMissions: [5, 11, 12, 14, 18],
+    accent: '#b4bcc8'
+  },
+  {
+    id: 'wargal',
+    name: 'Wargal Pass',
+    subtitle: 'Rocky Canyon & Ancient Ruins',
+    description:
+      'Steep canyon cliff corridors, broken stone arches, boulder ledges, and thick morning valley fog with narrow ambush choke points.',
+    recommendedMissions: [6, 7, 10, 15],
+    accent: '#d4b582'
+  },
+  {
+    id: 'skandia',
+    name: 'Skandian Coast',
+    subtitle: 'Snowy Outpost & Fjord Docks',
+    description:
+      'Frosted snow-covered pines, timber coastal docks, an icy fjord watchtower, and crisp footprints pressed naturally into fresh snow.',
+    recommendedMissions: [4, 8, 9, 13, 17],
+    accent: '#9ad8f0'
+  }
+];
+
+// Key landmark centers (consistent navigable layout across all 4 maps so all 12 missions & Tug physics work cleanly!)
+export const LANDMARKS = {
+  village: new THREE.Vector3(-42, 0, 40),
+  ruins: new THREE.Vector3(-8, 0, 10),
+  camp: new THREE.Vector3(42, 0, -38),
+  tugSpawn: new THREE.Vector3(-33, 0, 39),
+  lootChest: new THREE.Vector3(45, 0, -42)
+};
+
+export const RAID_TRAIL_POINTS = [
+  new THREE.Vector3(-40, 0, 38),
+  new THREE.Vector3(-30, 0, 29),
+  new THREE.Vector3(-19, 0, 20),
+  new THREE.Vector3(-8, 0, 10),
+  new THREE.Vector3(4, 0, 1),
+  new THREE.Vector3(16, 0, -8),
+  new THREE.Vector3(27, 0, -19),
+  new THREE.Vector3(36, 0, -31)
+];
+
+let ACTIVE_MAP_ID = 'forest';
+
+export function setActiveMapId(mapId) {
+  ACTIVE_MAP_ID = MAP_CATALOG.some((m) => m.id === mapId) ? mapId : 'forest';
+}
+
+export function getActiveMapId() {
+  return ACTIVE_MAP_ID;
+}
+
+/**
+ * Map-aware continuous terrain heightmap (flattened gently along main play hubs so all 12 missions & Tug run cleanly).
+ */
+export function getTerrainHeight(x, z) {
+  let h;
+  if (ACTIVE_MAP_ID === 'castle') {
+    // Broad level stone fortress plateau with gentle outer moat/hillside rise
+    const r = Math.hypot(x, z);
+    h = 0.8 + Math.sin(x * 0.03) * Math.cos(z * 0.03) * 0.35 + (r > 60 ? (r - 60) * 0.14 : 0);
+  } else if (ACTIVE_MAP_ID === 'wargal') {
+    // Steep canyon walls rising sharply away from the diagonal pass corridor (x + z ≈ 0)
+    const corridorDist = Math.abs(x + z) / 1.414;
+    const cliffLift = corridorDist > 20 ? Math.min(11, Math.pow((corridorDist - 20) * 0.28, 1.5)) : 0;
+    h =
+      0.7 +
+      Math.sin(x * 0.05) * Math.cos(z * 0.045) * 1.45 +
+      Math.cos(x * 0.11 - z * 0.09) * 0.45 +
+      cliffLift;
+  } else if (ACTIVE_MAP_ID === 'skandia') {
+    // Snowy coastal ridge sloping gently down toward the northern/eastern icy fjord
+    const coastFactor = Math.max(0, Math.min(1, (x - z - 35) / 50));
+    h =
+      1.6 * (1 - coastFactor * 0.72) +
+      Math.sin(x * 0.04) * Math.cos(z * 0.038) * 1.4 +
+      Math.sin(x * 0.08 + z * 0.06) * 0.45;
+  } else {
+    // Classic Redmont Forest rolling hills
+    h =
+      Math.sin(x * 0.038) * Math.cos(z * 0.035) * 2.1 +
+      Math.sin(x * 0.09 + z * 0.07) * 0.55 +
+      Math.cos(x * 0.022 - z * 0.025) * 1.1;
+  }
+
+  // Gently flatten key landmark zones for clean building/prop grounding
+  const flats = [
+    { x: LANDMARKS.village.x, z: LANDMARKS.village.z, r: 16, base: ACTIVE_MAP_ID === 'castle' ? 0.8 : 0.6 },
+    { x: LANDMARKS.ruins.x, z: LANDMARKS.ruins.z, r: 14, base: ACTIVE_MAP_ID === 'castle' ? 0.8 : 0.5 },
+    { x: LANDMARKS.camp.x, z: LANDMARKS.camp.z, r: 18, base: ACTIVE_MAP_ID === 'castle' ? 1.1 : 1.4 }
+  ];
+
+  for (const f of flats) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    if (d < f.r * 1.6) {
+      const t = Math.max(0, Math.min(1, (d - f.r * 0.55) / (f.r * 1.05)));
+      const smooth = t * t * (3 - 2 * t);
+      h = f.base * (1 - smooth) + h * smooth;
+    }
+  }
+  return h;
+}
+
+export class ForestWorld {
+  constructor(scene, textures) {
+    this.scene = scene;
+    this.textures = textures;
+    this.mapId = 'forest';
+    this.rand = seededRand(8412);
+
+    this.colliders = [];
+    this.jumpLogs = [];
+    this.stealthBushes = [];
+    this.arrowRefills = [];
+    this.worldSolidMeshes = [];
+
+    // Tracking system
+    this.trackEntries = [];
+    this.dynamicTrackPool = [];
+    this.senseActive = false;
+    this.senseBlend = 0;
+
+    // Atmosphere & lighting
+    this.timeOfDay = 0.27;
+    this.daySpeed = 0.0052;
+    this.fogBoost = 0;
+    this.windBoost = 0;
+    this.weather = 'clear';
+    this.lightningTimer = 4.5;
+    this.lightningFlash = 0;
+    this.windDir = new THREE.Vector2(0.85, 0.52).normalize();
+    this.windStrength = 2.4;
+    this.windTimer = 0;
+
+    this.campfires = [];
+    this.deerList = [];
+
+    // Two clean scene roots: envGroup (rebuilt per map) & missionGroup (rebuilt per mission)
+    this.envGroup = new THREE.Group();
+    this.missionGroup = new THREE.Group();
+    this.scene.add(this.envGroup, this.missionGroup);
+
+    this.missionTracks = [];
+    this.missionLogs = [];
+    this.missionColliders = [];
+    this.missionTraps = [];
+    this.missionShootTargets = [];
+    this.missionCampfires = [];
+    this.warningBeacon = null;
+    this.lookoutBridge = null;
+    this.burningBridge = null;
+
+    this._setupLighting();
+    this._buildAmbientParticles();
+    this._buildRainSystem();
+    this.loadMap('forest');
+  }
+
+  _setupLighting() {
+    this.scene.background = new THREE.Color(0x95ad9d);
+    this.scene.fog = new THREE.FogExp2(0x8ea495, 0.0115);
+
+    this.hemiLight = new THREE.HemisphereLight(0xd9e8d2, 0x2b3c28, 0.72);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff0cc, 1.55);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 5;
+    this.sunLight.shadow.camera.far = 210;
+    const d = 88;
+    this.sunLight.shadow.camera.left = -d;
+    this.sunLight.shadow.camera.right = d;
+    this.sunLight.shadow.camera.top = d;
+    this.sunLight.shadow.camera.bottom = -d;
+    this.sunLight.shadow.bias = -0.0006;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    this.sunOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(5.5, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffe8a6, fog: false })
+    );
+    this.moonOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(4.2, 10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xd6e6ff, fog: false })
+    );
+    this.scene.add(this.sunOrb, this.moonOrb);
+
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = [];
+    for (let i = 0; i < 360; i++) {
+      const theta = this.rand() * Math.PI * 2;
+      const phi = this.rand() * Math.PI * 0.44;
+      const r = 165;
+      starPos.push(
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.cos(phi) + 12,
+        r * Math.sin(phi) * Math.sin(theta)
+      );
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+    this.starMat = new THREE.PointsMaterial({
+      color: 0xeaf2ff,
+      size: 1.3,
+      transparent: true,
+      opacity: 0,
+      fog: false
+    });
+    this.stars = new THREE.Points(starGeo, this.starMat);
+    this.scene.add(this.stars);
+  }
+
+  /**
+   * Rebuilds the entire 3D environment for the selected map ('forest' | 'castle' | 'wargal' | 'skandia').
+   */
+  loadMap(mapId) {
+    setActiveMapId(mapId);
+    this.mapId = getActiveMapId();
+
+    this.clearMissionProps();
+    while (this.envGroup.children.length > 0) {
+      const child = this.envGroup.children[0];
+      this.envGroup.remove(child);
+      disposeObject3D(child, this.textures);
+    }
+    for (const tr of this.trackEntries) {
+      if (tr.group.parent) tr.group.parent.remove(tr.group);
+      disposeObject3D(tr.group, this.textures);
+    }
+
+    this.colliders = [];
+    this.jumpLogs = [];
+    this.stealthBushes = [];
+    this.arrowRefills = [];
+    this.worldSolidMeshes = [];
+    this.campfires = [];
+    this.deerList = [];
+    this.trackEntries = [];
+    this.dynamicTrackPool = [];
+    this.lootChest = null;
+
+    const seeds = { forest: 8412, castle: 5201, wargal: 7319, skandia: 9104 };
+    this.rand = seededRand(seeds[this.mapId] || 8412);
+
+    this._buildTerrain();
+    this._buildTrailRibbon();
+
+    if (this.mapId === 'castle') {
+      this._buildCastleRedmontMap();
+    } else if (this.mapId === 'wargal') {
+      this._buildWargalPassMap();
+    } else if (this.mapId === 'skandia') {
+      this._buildSkandianCoastMap();
+    } else {
+      this._buildForestMap();
+    }
+
+    this._buildFallenLogs();
+    this._buildTrackingTrail();
+    if (this.mapId !== 'castle') {
+      this._buildWildlife();
+    }
+  }
+
+  _buildTerrain() {
+    const size = 210;
+    const segs = 110;
+    const geo = new THREE.PlaneGeometry(size, size, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    const colors = [];
+    const tmp = new THREE.Color();
+
+    let cLow, cMid, cHigh, mapTex;
+    if (this.mapId === 'castle') {
+      cLow = new THREE.Color(0x4b4f52);
+      cMid = new THREE.Color(0x63676b);
+      cHigh = new THREE.Color(0x485840);
+      mapTex = this.textures.cobble;
+    } else if (this.mapId === 'wargal') {
+      cLow = new THREE.Color(0x4d463c);
+      cMid = new THREE.Color(0x625a4d);
+      cHigh = new THREE.Color(0x747068);
+      mapTex = this.textures.canyon;
+    } else if (this.mapId === 'skandia') {
+      cLow = new THREE.Color(0xb6cad9);
+      cMid = new THREE.Color(0xd7e4ee);
+      cHigh = new THREE.Color(0xeef5fa);
+      mapTex = this.textures.snow;
+    } else {
+      cLow = new THREE.Color(0x2d4026);
+      cMid = new THREE.Color(0x3f5833);
+      cHigh = new THREE.Color(0x4f643c);
+      mapTex = this.textures.ground;
+    }
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = getTerrainHeight(x, z);
+      pos.setY(i, y);
+
+      const t = Math.max(0, Math.min(1, (y + 2.0) / (this.mapId === 'wargal' ? 10.0 : 5.5)));
+      if (t < 0.5) tmp.copy(cLow).lerp(cMid, t * 2);
+      else tmp.copy(cMid).lerp(cHigh, (t - 0.5) * 2);
+      colors.push(tmp.r, tmp.g, tmp.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: mapTex,
+      vertexColors: true,
+      roughness: this.mapId === 'skandia' ? 0.85 : 0.95,
+      metalness: 0.0,
+      flatShading: true
+    });
+
+    this.terrainMesh = new THREE.Mesh(geo, mat);
+    this.terrainMesh.receiveShadow = true;
+    this.envGroup.add(this.terrainMesh);
+    this.worldSolidMeshes.push(this.terrainMesh);
+  }
+
+  _buildTrailRibbon() {
+    const curve = new THREE.CatmullRomCurve3(
+      RAID_TRAIL_POINTS.map((p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z) + 0.06, p.z))
+    );
+    this.raidCurve = curve;
+
+    const trailColors = {
+      forest: 0x6d583e,
+      castle: 0x5c6064,
+      wargal: 0x6b604e,
+      skandia: 0x99aec0
+    };
+    const pathMat = flatMat(trailColors[this.mapId] || 0x6d583e, {
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    });
+    const samples = 95;
+    for (let i = 0; i < samples; i++) {
+      const pt = curve.getPoint(i / samples);
+      const next = curve.getPoint(Math.min(1, (i + 1) / samples));
+      const ang = Math.atan2(next.x - pt.x, next.z - pt.z);
+      const patch = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.4, 0.09, 7), pathMat);
+      patch.position.set(pt.x, getTerrainHeight(pt.x, pt.z) + 0.02, pt.z);
+      patch.rotation.y = ang;
+      patch.scale.set(1, 1, 1.35);
+      patch.receiveShadow = true;
+      this.envGroup.add(patch);
+    }
+  }
+
+  // =========================================================================
+  // MAP 1: REDMONT FOREST
+  // =========================================================================
+  _buildForestMap() {
+    this._buildRaidedVillage();
+    this._buildMossyRuins();
+    this._buildBanditCamp();
+    this._buildPineForestAndBushes(false, 175, 72);
+  }
+
+  // =========================================================================
+  // MAP 2: CASTLE REDMONT (STONE FORTRESS)
+  // =========================================================================
+  _buildCastleRedmontMap() {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: this.textures.stone,
+      roughness: 0.92,
+      flatShading: true
+    });
+    const darkStoneMat = flatMat(0x45494e);
+    const woodMat = flatMat(0x5c422a);
+    const bannerMat = flatMat(0x2b4a33);
+
+    const addStoneWall = (x, z, w, h, d, yaw = 0, isCoverAlcove = false) => {
+      const y = getTerrainHeight(x, z);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+      mesh.position.set(x, y + h * 0.5 - 0.1, z);
+      mesh.rotation.y = yaw;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.envGroup.add(mesh);
+      this.worldSolidMeshes.push(mesh);
+      this.colliders.push({ x, z, r: Math.max(w, d) * 0.44, height: h, kind: 'ruin' });
+      if (isCoverAlcove) {
+        this.stealthBushes.push({ x: x + Math.sin(yaw) * 1.4, z: z + Math.cos(yaw) * 1.4, r: 2.3 });
+      }
+    };
+
+    // High Perimeter Stone Fortress Curtain Walls & Corner Lookout Towers (wide courtyard ringR = 76)
+    const ringR = 76;
+    const segs = 22;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const wx = Math.cos(a) * ringR;
+      const wz = Math.sin(a) * ringR;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(23, 9.5, 3.2), stoneMat);
+      wall.position.set(wx, getTerrainHeight(wx, wz) + 4.5, wz);
+      wall.rotation.y = -a + Math.PI / 2;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this.envGroup.add(wall);
+      this.worldSolidMeshes.push(wall);
+
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(22, 0.35, 2.2), woodMat);
+      walk.position.set(wx * 0.955, getTerrainHeight(wx, wz) + 7.2, wz * 0.955);
+      walk.rotation.y = -a + Math.PI / 2;
+      this.envGroup.add(walk);
+
+      if (i % 4 === 0) {
+        const tx = Math.cos(a) * (ringR - 1);
+        const tz = Math.sin(a) * (ringR - 1);
+        const ty = getTerrainHeight(tx, tz);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(6.8, 15.5, 6.8), darkStoneMat);
+        tower.position.set(tx, ty + 7.5, tz);
+        tower.castShadow = true;
+        this.envGroup.add(tower);
+        this.worldSolidMeshes.push(tower);
+        this.colliders.push({ x: tx, z: tz, r: 4.0, height: 15, kind: 'ruin' });
+      }
+    }
+
+    // Inner Courtyard Gatehouse, Dark Stone Alcoves & Raised Wooden Walkways
+    const alcoves = [
+      [-28, 22, 6.5, 4.2, 1.4, 0.7],
+      [-14, 18, 6.0, 3.8, 1.4, -0.5],
+      [6, 14, 7.2, 4.5, 1.4, 0.4],
+      [-16, -4, 6.5, 4.2, 1.4, 0.9],
+      [14, -18, 7.0, 4.4, 1.4, -0.6],
+      [26, -12, 6.2, 3.8, 1.4, 0.5],
+      [34, -46, 8.0, 5.2, 1.6, 0.2],
+      [50, -32, 7.5, 5.0, 1.6, -0.9]
+    ];
+    for (const [ax, az, w, h, d, yaw] of alcoves) {
+      addStoneWall(ax, az, w, h, d, yaw, true);
+      // Dark shadow alcove stealth zone behind every courtyard wall!
+      this.stealthBushes.push({ x: ax - Math.sin(yaw) * 1.6, z: az - Math.cos(yaw) * 1.6, r: 2.3 });
+    }
+
+    // Central Courtyard Wooden Scaffolding Walkways & Guard Archway
+    const r = LANDMARKS.ruins;
+    const ry = getTerrainHeight(r.x, r.z);
+    const archGroup = new THREE.Group();
+    archGroup.position.set(r.x, ry, r.z);
+    archGroup.rotation.y = 0.72;
+    const p1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 6.2, 1.8), stoneMat);
+    p1.position.set(-4.2, 3.1, 0);
+    const p2 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 6.2, 1.8), stoneMat);
+    p2.position.set(4.2, 3.1, 0);
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.55, 2.8), woodMat);
+    bridgeDeck.position.set(0, 5.9, 0);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.2, 0.14), bannerMat);
+    banner.position.set(0, 4.1, 1.45);
+    archGroup.add(p1, p2, bridgeDeck, banner);
+    this.envGroup.add(archGroup);
+    this.worldSolidMeshes.push(p1, p2, bridgeDeck);
+
+    // Torch-lit Courtyard Braziers (kept clear of Mission 11 defensive spawn so Will isn't exposed at frame 0!)
+    const torches = [
+      [-18, 14], [4, 2], [22, -16], [38, -32], [44, -40]
+    ];
+    for (const [tx, tz] of torches) {
+      this._addCampfire(tx, tz, 0.95);
+    }
+
+    // Courtyard crates & arrow refills
+    this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
+    this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
+
+    // Sparse courtyard ornamental trees & shadowed stone pillars
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const rad = 28 + (i % 3) * 11;
+      const px = Math.cos(a) * rad;
+      const pz = Math.sin(a) * rad;
+      if (this._isNearTrail(px, pz, 5.5)) continue;
+      const py = getTerrainHeight(px, pz);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.6, 1.6), darkStoneMat);
+      pillar.position.set(px, py + 2.3, pz);
+      pillar.castShadow = true;
+      this.envGroup.add(pillar);
+      this.worldSolidMeshes.push(pillar);
+      this.colliders.push({ x: px, z: pz, r: 1.15, height: 4.6, kind: 'ruin' });
+      this.stealthBushes.push({ x: px, z: pz, r: 2.2 });
+    }
+  }
+
+  // =========================================================================
+  // MAP 3: WARGAL PASS (ROCKY CANYON & RUINS)
+  // =========================================================================
+  _buildWargalPassMap() {
+    this._buildMossyRuins();
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: this.textures.stone,
+      roughness: 0.95,
+      flatShading: true
+    });
+
+    // Broken Stone Arches spanning the narrow canyon chokepoints
+    const archSpots = [
+      { x: -24, z: 22, yaw: 0.78 },
+      { x: 14, z: -8, yaw: 0.82 },
+      { x: 34, z: -30, yaw: 0.74 }
+    ];
+    for (const a of archSpots) {
+      const ay = getTerrainHeight(a.x, a.z);
+      const g = new THREE.Group();
+      g.position.set(a.x, ay, a.z);
+      g.rotation.y = a.yaw;
+      const lP = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.6, 1.6), stoneMat);
+      lP.position.set(-4.2, 2.8, 0);
+      lP.castShadow = true;
+      const rP = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.9, 1.6), stoneMat);
+      rP.position.set(4.2, 2.45, 0);
+      rP.castShadow = true;
+      const brokenSpan = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.1, 1.7), stoneMat);
+      brokenSpan.position.set(-1.8, 5.4, 0);
+      brokenSpan.rotation.z = -0.14;
+      g.add(lP, rP, brokenSpan);
+      this.envGroup.add(g);
+      this.worldSolidMeshes.push(lP, rP, brokenSpan);
+      this.stealthBushes.push({ x: a.x - 3.5, z: a.z + 2.5, r: 2.2 });
+    }
+
+    // Towering Canyon Cliff Boulders flanking the pass
+    for (let i = 0; i < 68; i++) {
+      const x = (this.rand() - 0.5) * 150;
+      const z = (this.rand() - 0.5) * 150;
+      if (this._isNearTrail(x, z, 6.5)) continue;
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 12) continue;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 12) continue;
+      const y = getTerrainHeight(x, z);
+      const rad = 1.6 + this.rand() * 2.8;
+      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), stoneMat);
+      boulder.position.set(x, y + rad * 0.65, z);
+      boulder.scale.set(1.2, 0.9 + this.rand() * 0.9, 1.0);
+      boulder.castShadow = true;
+      boulder.receiveShadow = true;
+      this.envGroup.add(boulder);
+      this.worldSolidMeshes.push(boulder);
+      this.colliders.push({ x, z, r: rad * 0.92, height: rad * 1.5, kind: 'rock' });
+    }
+
+    // Sparse highland pines & scrub brush alcoves
+    this._buildPineForestAndBushes(false, 78, 64);
+    this._addCampfire(LANDMARKS.camp.x, LANDMARKS.camp.z, 1.15);
+    this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
+    this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
+  }
+
+  // =========================================================================
+  // MAP 4: SKANDIAN COAST (SNOWY OUTPOST)
+  // =========================================================================
+  _buildSkandianCoastMap() {
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.textures.bark,
+      roughness: 0.92,
+      flatShading: true
+    });
+    const snowMat = flatMat(0xe5eff6);
+
+    // Icy Skandian Fjord Ocean Plane flanking the northern/eastern coast
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 90),
+      new THREE.MeshStandardMaterial({
+        color: 0x1d3f54,
+        roughness: 0.22,
+        metalness: 0.35,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.rotation.z = -Math.PI / 4;
+    water.position.set(58, -0.35, -58);
+    this.envGroup.add(water);
+
+    // Wooden Coastal Docks extending out over the icy fjord near the northeast outpost
+    const dockGroup = new THREE.Group();
+    const dx = LANDMARKS.camp.x + 8;
+    const dz = LANDMARKS.camp.z - 8;
+    dockGroup.position.set(dx, 0.55, dz);
+    dockGroup.rotation.y = -Math.PI / 4;
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.38, 19), timberMat);
+    pier.position.set(0, 0, -6);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
+    dockGroup.add(pier);
+    for (const px of [-2.3, 2.3]) {
+      for (const pz of [-14, -9, -4, 1]) {
+        const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 2.8, 6), timberMat);
+        piling.position.set(px, -0.7, pz);
+        dockGroup.add(piling);
+      }
+    }
+    // Moored Skandian Wolfship silhouette beside the dock!
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.3, 12.5), flatMat(0x4b3322));
+    hull.position.set(5.2, -0.2, -9);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 8.5, 6), timberMat);
+    mast.position.set(5.2, 4.2, -9);
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.2, 0.14), flatMat(0xd4cbb8));
+    sail.position.set(5.2, 4.8, -8.8);
+    dockGroup.add(hull, mast, sail);
+    this.envGroup.add(dockGroup);
+    this.worldSolidMeshes.push(pier);
+
+    // Tall Coastal Timber Watchtower with glowing warming brazier
+    const wtX = LANDMARKS.camp.x - 10;
+    const wtZ = LANDMARKS.camp.z - 6;
+    const wtY = getTerrainHeight(wtX, wtZ);
+    const wt = new THREE.Group();
+    wt.position.set(wtX, wtY, wtZ);
+    for (const [lx, lz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 8.2, 6), timberMat);
+      leg.position.set(lx, 4.1, lz);
+      leg.castShadow = true;
+      wt.add(leg);
+    }
+    const wtDeck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 5.2), timberMat);
+    wtDeck.position.y = 6.8;
+    const wtRoof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.4, 4), snowMat);
+    wtRoof.position.y = 10.2;
+    wtRoof.rotation.y = Math.PI / 4;
+    wt.add(wtDeck, wtRoof);
+    this.envGroup.add(wt);
+    this.worldSolidMeshes.push(wtDeck);
+    this.colliders.push({ x: wtX, z: wtZ, r: 2.5, height: 8.5, kind: 'ruin' });
+
+    // Snowy Outpost Longhouses & Warming Campfires
+    const buildSnowHall = (hx, hz, yaw) => {
+      const hy = getTerrainHeight(hx, hz);
+      const hg = new THREE.Group();
+      hg.position.set(hx, hy, hz);
+      hg.rotation.y = yaw;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(6.4, 3.0, 4.2), timberMat);
+      body.position.y = 1.5;
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 2.4, 4), snowMat);
+      roof.position.y = 4.2;
+      roof.rotation.y = Math.PI / 4;
+      hg.add(body, roof);
+      this.envGroup.add(hg);
+      this.worldSolidMeshes.push(body);
+      this.colliders.push({ x: hx, z: hz, r: 3.4, height: 4.5, kind: 'building' });
+    };
+    buildSnowHall(LANDMARKS.village.x - 8, LANDMARKS.village.z + 6, 0.6);
+    buildSnowHall(LANDMARKS.camp.x - 4, LANDMARKS.camp.z - 9, 0.25);
+
+    this._addCampfire(LANDMARKS.village.x - 2, LANDMARKS.village.z + 5, 1.0);
+    this._addCampfire(LANDMARKS.camp.x - 1, LANDMARKS.camp.z + 1, 1.25);
+    this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
+    this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
+
+    // Snow-covered frosted pines & snowdrifts!
+    this._buildPineForestAndBushes(true, 155, 65);
+  }
+
+  _isNearTrail(x, z, pad = 4.5) {
+    for (let t = 0; t <= 1; t += 0.03) {
+      const pt = this.raidCurve.getPoint(t);
+      if (Math.hypot(x - pt.x, z - pt.z) < pad) return true;
+    }
+    return false;
+  }
+
+  _buildRaidedVillage() {
+    const v = LANDMARKS.village;
+    const timberMat = flatMat(0x5b422d);
+    const plasterMat = flatMat(0xb8ad97);
+    const thatchMat = flatMat(0x8c774a);
+    const charMat = flatMat(0x282320);
+
+    const buildCottage = (x, z, yaw, burned = false) => {
+      const g = new THREE.Group();
+      const y = getTerrainHeight(x, z);
+      g.position.set(x, y, z);
+      g.rotation.y = yaw;
+
+      const walls = new THREE.Mesh(
+        new THREE.BoxGeometry(5.2, 3.0, 4.0),
+        burned ? charMat : plasterMat
+      );
+      walls.position.y = 1.5;
+      walls.castShadow = true;
+      walls.receiveShadow = true;
+      g.add(walls);
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(4.1, 2.3, 4),
+        burned ? charMat : thatchMat
+      );
+      roof.position.y = 4.1;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+      g.add(roof);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.9, 0.14), timberMat);
+      door.position.set(0, 0.95, 2.02);
+      g.add(door);
+
+      this.envGroup.add(g);
+      this.worldSolidMeshes.push(walls);
+      this.colliders.push({ x, z, r: 3.1, height: 4.5, kind: 'building' });
+
+      if (burned) {
+        this._addCampfire(x + 0.5, z + 1.4, 0.85);
+      }
+    };
+
+    buildCottage(v.x - 8, v.z + 5, 0.65, true);
+    buildCottage(v.x + 2, v.z + 10, -0.35, false);
+    buildCottage(v.x - 11, v.z - 5, 1.3, false);
+
+    const cart = new THREE.Group();
+    const cx = v.x + 1.5;
+    const cz = v.z - 1.5;
+    cart.position.set(cx, getTerrainHeight(cx, cz) + 0.45, cz);
+    cart.rotation.set(0.32, 0.7, -0.45);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 1.5), timberMat);
+    bed.castShadow = true;
+    cart.add(bed);
+    const wheelGeo = new THREE.TorusGeometry(0.45, 0.08, 5, 10);
+    for (const wx of [-0.9, 0.9]) {
+      const w = new THREE.Mesh(wheelGeo, timberMat);
+      w.position.set(wx, -0.25, 0.82);
+      cart.add(w);
+    }
+    this.envGroup.add(cart);
+    this.colliders.push({ x: cx, z: cz, r: 1.5, height: 1.5 });
+
+    const hx = LANDMARKS.tugSpawn.x - 2.2;
+    const hz = LANDMARKS.tugSpawn.z + 0.8;
+    const hy = getTerrainHeight(hx, hz);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), timberMat);
+    post.position.set(hx, hy + 0.65, hz);
+    post.castShadow = true;
+    this.envGroup.add(post);
+
+    this._addArrowRefill(v.x + 6, v.z + 1.5);
+  }
+
+  _buildMossyRuins() {
+    const r = LANDMARKS.ruins;
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: this.textures.stone,
+      roughness: 0.94,
+      flatShading: true
+    });
+
+    const addStoneBox = (x, z, w, h, d, yaw = 0, tiltZ = 0) => {
+      const y = getTerrainHeight(x, z);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+      mesh.position.set(x, y + h * 0.5 - 0.12, z);
+      mesh.rotation.set(0, yaw, tiltZ);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.envGroup.add(mesh);
+      this.worldSolidMeshes.push(mesh);
+      this.colliders.push({ x, z, r: Math.max(w, d) * 0.48, height: h, kind: 'ruin' });
+    };
+
+    const ax = r.x - 5;
+    const az = r.z - 2;
+    const ay = getTerrainHeight(ax, az);
+    const archGroup = new THREE.Group();
+    archGroup.position.set(ax, ay, az);
+    archGroup.rotation.y = 0.52;
+
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.6, 1.1), stoneMat);
+    pL.position.set(-2.4, 2.2, 0);
+    pL.castShadow = true;
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 1.1), stoneMat);
+    pR.position.set(2.4, 2.0, 0);
+    pR.castShadow = true;
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.95, 1.25), stoneMat);
+    lintel.position.set(0, 4.45, 0);
+    lintel.rotation.z = -0.04;
+    lintel.castShadow = true;
+    archGroup.add(pL, pR, lintel);
+    this.envGroup.add(archGroup);
+    this.worldSolidMeshes.push(pL, pR, lintel);
+
+    const cosA = Math.cos(0.52);
+    const sinA = Math.sin(0.52);
+    this.colliders.push({ x: ax - 2.4 * cosA, z: az + 2.4 * sinA, r: 0.9, height: 4.5, kind: 'ruin' });
+    this.colliders.push({ x: ax + 2.4 * cosA, z: az - 2.4 * sinA, r: 0.9, height: 4.5, kind: 'ruin' });
+
+    addStoneBox(r.x + 5.5, r.z + 3.5, 5.2, 1.45, 0.85, -0.45);
+    addStoneBox(r.x + 2.5, r.z - 6.5, 4.4, 1.8, 0.9, 0.8);
+    addStoneBox(r.x - 7.5, r.z + 5.2, 1.3, 2.9, 1.3, 0.2, 0.14);
+  }
+
+  _buildBanditCamp() {
+    const c = LANDMARKS.camp;
+    const palisadeMat = new THREE.MeshStandardMaterial({
+      map: this.textures.bark,
+      roughness: 0.95,
+      flatShading: true
+    });
+    const tentMat = flatMat(0x7c684d);
+    const tentRedMat = flatMat(0x6e3a32);
+    const crateMat = flatMat(0x755331);
+
+    const stakeCount = 34;
+    for (let i = 0; i < stakeCount; i++) {
+      const a = (i / stakeCount) * Math.PI * 2;
+      const deg = ((a * 180) / Math.PI + 360) % 360;
+      if ((deg > 115 && deg < 165) || (deg > 280 && deg < 312)) continue;
+
+      const radius = 14.5;
+      const sx = c.x + Math.cos(a) * radius;
+      const sz = c.z + Math.sin(a) * radius;
+      const sy = getTerrainHeight(sx, sz);
+
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.36, 3.3 + (i % 3) * 0.25, 6),
+        palisadeMat
+      );
+      post.position.set(sx, sy + 1.5, sz);
+      post.castShadow = true;
+      post.receiveShadow = true;
+      this.envGroup.add(post);
+      this.worldSolidMeshes.push(post);
+      this.colliders.push({ x: sx, z: sz, r: 0.72, height: 3.4 });
+    }
+
+    this._addCampfire(c.x - 0.5, c.z + 1.0, 1.25);
+
+    const tents = [
+      { dx: -7.5, dz: -5.5, yaw: 0.75, mat: tentMat },
+      { dx: 7.2, dz: -4.2, yaw: -0.95, mat: tentRedMat },
+      { dx: 0.5, dz: -9.5, yaw: 0.1, mat: tentMat }
+    ];
+    for (const t of tents) {
+      const tx = c.x + t.dx;
+      const tz = c.z + t.dz;
+      const ty = getTerrainHeight(tx, tz);
+      const tent = new THREE.Mesh(new THREE.ConeGeometry(2.8, 3.1, 4), t.mat);
+      tent.position.set(tx, ty + 1.5, tz);
+      tent.rotation.y = t.yaw;
+      tent.castShadow = true;
+      tent.receiveShadow = true;
+      this.envGroup.add(tent);
+      this.worldSolidMeshes.push(tent);
+      this.colliders.push({ x: tx, z: tz, r: 2.2, height: 3.1 });
+    }
+
+    const lx = LANDMARKS.lootChest.x;
+    const lz = LANDMARKS.lootChest.z;
+    const ly = getTerrainHeight(lx, lz);
+    const chestGroup = new THREE.Group();
+    chestGroup.position.set(lx, ly, lz);
+    const chestBase = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.95), crateMat);
+    chestBase.position.y = 0.42;
+    const goldBand = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.16, 1.0), flatMat(0xd4ad4c, { metalness: 0.55, roughness: 0.35 }));
+    goldBand.position.y = 0.65;
+    const beacon = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xf7d26a, transparent: true, opacity: 0.68, depthWrite: false })
+    );
+    beacon.position.y = 1.6;
+    beacon.scale.set(1.8, 1.8, 1);
+    chestGroup.add(chestBase, goldBand, beacon);
+    chestGroup.visible = false;
+    this.envGroup.add(chestGroup);
+    this.lootChest = { group: chestGroup, beacon, pos: new THREE.Vector3(lx, ly, lz), recovered: false };
+
+    this._addArrowRefill(c.x - 4.5, c.z + 5.0);
+  }
+
+  _addCampfire(x, z, scale = 1) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+
+    const stoneMat = flatMat(0x5c5d58);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 * scale, 0), stoneMat);
+      rock.position.set(Math.cos(a) * 0.75 * scale, 0.12, Math.sin(a) * 0.75 * scale);
+      g.add(rock);
+    }
+
+    const flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.45 * scale, 1.15 * scale, 5),
+      new THREE.MeshBasicMaterial({ color: 0xff8d29 })
+    );
+    flame.position.y = 0.52 * scale;
+    g.add(flame);
+
+    const light = new THREE.PointLight(0xff8e36, 2.4 * scale, 22 * scale, 1.5);
+    light.position.y = 1.3 * scale;
+    g.add(light);
+
+    this.envGroup.add(g);
+    const cf = { group: g, flame, light, baseIntensity: 2.4 * scale, x, y, z, extinguished: false };
+    this.campfires.push(cf);
+    return cf;
+  }
+
+  _addArrowRefill(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.75), flatMat(0x6d4f2e));
+    crate.position.y = 0.32;
+    crate.castShadow = true;
+    g.add(crate);
+
+    for (let i = -2; i <= 2; i++) {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.75, 4), flatMat(0xa9c99b));
+      shaft.position.set(i * 0.1, 0.8, 0);
+      shaft.rotation.z = i * 0.09;
+      g.add(shaft);
+    }
+
+    this.envGroup.add(g);
+    this.arrowRefills.push({ group: g, pos: new THREE.Vector3(x, y, z), used: false });
+  }
+
+  _buildFallenLogs() {
+    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.95, flatShading: true });
+    const topMat =
+      this.mapId === 'skandia'
+        ? flatMat(0xe5eff6)
+        : this.mapId === 'castle'
+        ? flatMat(0x6a5b48)
+        : flatMat(0x4c6b3a);
+
+    const logSpecs = [
+      { x: -24, z: 24, yaw: 0.82, len: 5.4 },
+      { x: 10, z: -4, yaw: 0.78, len: 5.8 },
+      { x: 24, z: -16, yaw: 0.88, len: 5.2 },
+      { x: -18, z: -4, yaw: 0.25, len: 6.0 },
+      { x: 18, z: 18, yaw: -0.45, len: 5.6 }
+    ];
+
+    for (const s of logSpecs) {
+      const y = getTerrainHeight(s.x, s.z);
+      const radius = 0.46;
+      const g = new THREE.Group();
+      g.position.set(s.x, y + radius * 0.72, s.z);
+      g.rotation.y = s.yaw;
+
+      const logMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.9, radius * 1.05, s.len, 7), barkMat);
+      logMesh.rotation.z = Math.PI / 2;
+      logMesh.castShadow = true;
+      logMesh.receiveShadow = true;
+      g.add(logMesh);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(s.len * 0.65, 0.16, radius * 1.15), topMat);
+      cap.position.y = radius * 0.85;
+      g.add(cap);
+
+      this.envGroup.add(g);
+      this.worldSolidMeshes.push(logMesh);
+      this.jumpLogs.push({ x: s.x, z: s.z, yaw: s.yaw, halfLen: s.len * 0.5, radius: 0.7, topY: y + radius * 1.65 });
+    }
+  }
+
+  _buildPineForestAndBushes(snowy = false, treeTarget = 165, bushTarget = 68) {
+    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.96, flatShading: true });
+    const pineMats = snowy
+      ? [flatMat(0x2d4a46), flatMat(0x365852), flatMat(0x243e3b)]
+      : [flatMat(0x28422b), flatMat(0x314d31), flatMat(0x223827), flatMat(0x3b5835)];
+    const snowCapMat = flatMat(0xe8f1f8);
+    const bushMats = snowy
+      ? [flatMat(0x405b54), flatMat(0xd5e3ed), flatMat(0x324b46)]
+      : [flatMat(0x355331), flatMat(0x416036), flatMat(0x2b4628)];
+
+    const isClearZone = (x, z, pad = 0) => {
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 16 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.ruins.x, z - LANDMARKS.ruins.z) < 12 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 17 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.tugSpawn.x, z - LANDMARKS.tugSpawn.z) < 6) return true;
+      if (snowy && x - z > 66) return true; // Keep Skandian ocean fjord clear
+      return this._isNearTrail(x, z, 4.5 + pad);
+    };
+
+    let placedTrees = 0;
+    let attempts = 0;
+    while (placedTrees < treeTarget && attempts < 1400) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 168;
+      const z = (this.rand() - 0.5) * 168;
+      if (Math.hypot(x, z) > 84 || isClearZone(x, z, 0.5)) continue;
+
+      const y = getTerrainHeight(x, z);
+      const scale = 0.8 + this.rand() * 0.95;
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+
+      const trunkH = 3.2 * scale;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.36 * scale, trunkH, 6), barkMat);
+      trunk.position.y = trunkH * 0.5;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const foliageMat = pineMats[Math.floor(this.rand() * pineMats.length)];
+      for (let t = 0; t < 3; t++) {
+        const coneR = (2.3 - t * 0.52) * scale;
+        const coneH = (3.4 - t * 0.45) * scale;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7), foliageMat);
+        cone.position.y = trunkH + t * (1.85 * scale) + 0.6 * scale;
+        cone.rotation.y = this.rand() * Math.PI;
+        cone.castShadow = true;
+        g.add(cone);
+
+        if (snowy) {
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(coneR * 0.72, coneH * 0.42, 7), snowCapMat);
+          cap.position.y = cone.position.y + coneH * 0.31;
+          cap.rotation.y = cone.rotation.y;
+          g.add(cap);
+        }
+      }
+
+      this.envGroup.add(g);
+      this.worldSolidMeshes.push(trunk);
+      this.colliders.push({ x, z, r: 0.65 * scale, height: trunkH + 5 * scale, kind: 'tree', canopyR: 2.8 * scale });
+      placedTrees++;
+    }
+
+    // Forest Rocks
+    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.95, flatShading: true });
+    let placedRocks = 0;
+    attempts = 0;
+    while (placedRocks < 32 && attempts < 400) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 145;
+      const z = (this.rand() - 0.5) * 145;
+      if (isClearZone(x, z, -1.5)) continue;
+      const y = getTerrainHeight(x, z);
+      const r = 0.75 + this.rand() * 0.95;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+      rock.position.set(x, y + r * 0.52, z);
+      rock.scale.set(1.15, 0.78, 0.95 + this.rand() * 0.35);
+      rock.castShadow = true;
+      this.envGroup.add(rock);
+      this.worldSolidMeshes.push(rock);
+      this.colliders.push({ x, z, r: r * 0.95, height: r * 1.1, kind: 'rock' });
+      placedRocks++;
+    }
+
+    // Stealth Bushes / Frosted Spruce Cover
+    let placedBushes = 0;
+    attempts = 0;
+    while (placedBushes < bushTarget && attempts < 600) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 145;
+      const z = (this.rand() - 0.5) * 145;
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 10) continue;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 9) continue;
+      if (snowy && x - z > 66) continue;
+
+      const y = getTerrainHeight(x, z);
+      const scale = 0.9 + this.rand() * 0.75;
+      const bGroup = new THREE.Group();
+      bGroup.position.set(x, y, z);
+      const mat = bushMats[Math.floor(this.rand() * bushMats.length)];
+      for (let i = 0; i < 3; i++) {
+        const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 0), mat);
+        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.55 * scale, (this.rand() - 0.5) * 0.9 * scale);
+        blob.scale.y = 0.72;
+        blob.castShadow = true;
+        bGroup.add(blob);
+      }
+      this.envGroup.add(bGroup);
+      this.stealthBushes.push({ x, z, r: 1.45 * scale });
+      placedBushes++;
+    }
+
+    const tacticalBushes = [
+      [LANDMARKS.ruins.x + 2, LANDMARKS.ruins.z + 6],
+      [LANDMARKS.ruins.x - 4, LANDMARKS.ruins.z - 6],
+      [4, 2.5], [14, -2.5], [21, -13], [25, -24], [30, -29], [32, -44], [51, -28]
+    ];
+    for (const [bx, bz] of tacticalBushes) {
+      const by = getTerrainHeight(bx, bz);
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), bushMats[0]);
+      b.position.set(bx, by + 0.65, bz);
+      b.scale.set(1.25, 0.78, 1.25);
+      b.castShadow = true;
+      this.envGroup.add(b);
+      this.stealthBushes.push({ x: bx, z: bz, r: 1.8 });
+    }
+  }
+
+  _buildTrackingTrail() {
+    const steps = 38;
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const p = this.raidCurve.getPoint(t);
+      const next = this.raidCurve.getPoint(Math.min(1, t + 0.02));
+      const yaw = Math.atan2(next.x - p.x, next.z - p.z);
+      const side = i % 2 === 0 ? 1 : -1;
+      const perpX = Math.cos(yaw) * side * 0.55;
+      const perpZ = -Math.sin(yaw) * side * 0.55;
+
+      this._createTrackMarker(p.x + perpX, p.z + perpZ, yaw, i % 3 === 0 ? 'hoof' : 'boot', false);
+      if (i % 4 === 1) this._createTrackMarker(p.x - perpX * 1.4, p.z - perpZ * 1.4, yaw + 0.4, 'twig', false);
+      else if (i % 4 === 3) this._createTrackMarker(p.x + perpX * 1.6, p.z + perpZ * 1.6, yaw, 'grass', false);
+    }
+  }
+
+  _createTrackMarker(x, z, yaw, kind = 'boot', isWildlife = false, crispInSnow = false) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y + 0.08, z);
+    g.rotation.y = yaw;
+
+    const isSnowMap = this.mapId === 'skandia';
+    const glowColor = isWildlife ? 0x62f2d2 : 0xf7c552;
+    const baseSnowColor = 0x5c7388; // Crisp indented shadow color in snow!
+    const glowMats = [];
+
+    if (kind === 'boot' || kind === 'hoof') {
+      const mat = new THREE.MeshBasicMaterial({
+        map: kind === 'hoof' ? this.textures.hoofprint : this.textures.footprint,
+        color: isSnowMap ? baseSnowColor : glowColor,
+        transparent: true,
+        opacity: isSnowMap ? (crispInSnow ? 0.62 : 0.42) : 0.14,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
+      });
+      const size = kind === 'hoof' ? 0.52 : 0.44;
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+      decal.rotation.x = -Math.PI / 2;
+      g.add(decal);
+      glowMats.push(mat);
+    } else if (kind === 'twig') {
+      const stickMat = new THREE.MeshStandardMaterial({ color: 0x6e5132, emissive: glowColor, emissiveIntensity: 0.0, roughness: 0.9 });
+      const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.55, 4), stickMat);
+      s1.rotation.z = Math.PI / 2;
+      s1.rotation.y = 0.45;
+      const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.42, 4), stickMat);
+      s2.rotation.z = Math.PI / 2;
+      s2.rotation.y = -0.65;
+      s2.position.set(0.14, 0.02, 0.06);
+      g.add(s1, s2);
+      glowMats.push(stickMat);
+    } else if (kind === 'grass') {
+      const tuftMat = new THREE.MeshStandardMaterial({ color: 0x5d7a42, emissive: glowColor, emissiveIntensity: 0.0, roughness: 0.85 });
+      for (let i = 0; i < 4; i++) {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.48, 4), tuftMat);
+        blade.position.set((i - 1.5) * 0.14, 0.16, (i % 2) * 0.12);
+        blade.rotation.x = 0.55;
+        blade.rotation.z = (i - 1.5) * 0.2;
+        g.add(blade);
+      }
+      glowMats.push(tuftMat);
+    }
+
+    const moteMat = new THREE.SpriteMaterial({
+      map: this.textures.glow,
+      color: glowColor,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const mote = new THREE.Sprite(moteMat);
+    mote.position.y = 0.45;
+    mote.scale.set(0.9, 0.9, 1);
+    g.add(mote);
+
+    this.scene.add(g);
+    const entry = {
+      group: g,
+      glowMats,
+      mote,
+      moteMat,
+      kind,
+      isWildlife,
+      isSnowMap,
+      crispInSnow,
+      glowColor: new THREE.Color(glowColor),
+      snowColor: new THREE.Color(baseSnowColor),
+      phase: this.rand() * Math.PI * 2
+    };
+    this.trackEntries.push(entry);
+    return entry;
+  }
+
+  addDynamicTrack(x, z, yaw, isWildlife = false, crispInSnow = false) {
+    const cap = this.mapId === 'skandia' ? 75 : 48;
+    if (this.dynamicTrackPool.length > cap) {
+      const old = this.dynamicTrackPool.shift();
+      if (old.group.parent) old.group.parent.remove(old.group);
+      disposeObject3D(old.group, this.textures);
+      const idx = this.trackEntries.indexOf(old);
+      if (idx >= 0) this.trackEntries.splice(idx, 1);
+    }
+    const entry = this._createTrackMarker(x, z, yaw, isWildlife ? 'hoof' : 'boot', isWildlife, crispInSnow);
+    this.dynamicTrackPool.push(entry);
+  }
+
+  _buildWildlife() {
+    const spawns = [
+      { cx: -22, cz: -20, r: 14, antlers: true },
+      { cx: 14, cz: 26, r: 12, antlers: false }
+    ];
+    for (const sp of spawns) {
+      const model = createDeerModel(sp.antlers);
+      const x = sp.cx + sp.r;
+      const z = sp.cz;
+      model.root.position.set(x, getTerrainHeight(x, z), z);
+      this.envGroup.add(model.root);
+      this.deerList.push({
+        model,
+        cx: sp.cx,
+        cz: sp.cz,
+        r: sp.r,
+        angle: this.rand() * Math.PI * 2,
+        speed: 0.24 + this.rand() * 0.1,
+        fleeTimer: 0,
+        trackTimer: 0
+      });
+    }
+  }
+
+  _buildAmbientParticles() {
+    const count = 140;
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (this.rand() - 0.5) * 140;
+      positions[i * 3 + 1] = 1.5 + this.rand() * 14;
+      positions[i * 3 + 2] = (this.rand() - 0.5) * 140;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.windParticlesMat = new THREE.PointsMaterial({
+      map: this.textures.glow,
+      color: 0xd9e8b8,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false
+    });
+    this.windParticles = new THREE.Points(geo, this.windParticlesMat);
+    this.scene.add(this.windParticles);
+  }
+
+  _buildRainSystem() {
+    const dropCount = 420;
+    const positions = new Float32Array(dropCount * 6);
+    for (let i = 0; i < dropCount; i++) {
+      const x = (this.rand() - 0.5) * 80;
+      const y = this.rand() * 24;
+      const z = (this.rand() - 0.5) * 80;
+      positions[i * 6] = x;
+      positions[i * 6 + 1] = y;
+      positions[i * 6 + 2] = z;
+      positions[i * 6 + 3] = x - 0.18;
+      positions[i * 6 + 4] = y - 1.1;
+      positions[i * 6 + 5] = z - 0.12;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.rainLines = new THREE.LineSegments(
+      geo,
+      new THREE.LineBasicMaterial({ color: 0xaec8d6, transparent: true, opacity: 0.42 })
+    );
+    this.rainLines.visible = false;
+    this.scene.add(this.rainLines);
+  }
+
+  // --- Mission Set-Piece Helpers ---
+  clearMissionProps() {
+    while (this.missionGroup.children.length > 0) {
+      const child = this.missionGroup.children[0];
+      this.missionGroup.remove(child);
+      disposeObject3D(child, this.textures);
+    }
+    for (const tr of this.missionTracks) {
+      if (tr.group.parent) tr.group.parent.remove(tr.group);
+      disposeObject3D(tr.group, this.textures);
+      const idx = this.trackEntries.indexOf(tr);
+      if (idx >= 0) this.trackEntries.splice(idx, 1);
+    }
+    this.missionTracks = [];
+
+    for (const lg of this.missionLogs) {
+      const idx = this.jumpLogs.indexOf(lg);
+      if (idx >= 0) this.jumpLogs.splice(idx, 1);
+    }
+    this.missionLogs = [];
+
+    for (const mc of this.missionColliders) {
+      const idx = this.colliders.indexOf(mc);
+      if (idx >= 0) this.colliders.splice(idx, 1);
+    }
+    this.missionColliders = [];
+
+    for (const cf of this.missionCampfires) {
+      const idx = this.campfires.indexOf(cf);
+      if (idx >= 0) this.campfires.splice(idx, 1);
+    }
+    this.missionCampfires = [];
+
+    for (const cf of this.campfires) {
+      cf.extinguished = false;
+      cf.flame.visible = true;
+      cf.light.visible = true;
+    }
+
+    this.missionTraps = [];
+    this.missionShootTargets = [];
+    this.warningBeacon = null;
+    this.lookoutBridge = null;
+    this.burningBridge = null;
+    this.fogBoost = 0;
+    this.windBoost = 0;
+    this.weather = 'clear';
+    this.lightningFlash = 0;
+    if (this.rainLines) this.rainLines.visible = false;
+  }
+
+  setWeather(mode = 'clear') {
+    this.weather = mode;
+    if (this.rainLines) {
+      this.rainLines.visible = mode === 'rain' || mode === 'storm';
+    }
+  }
+
+  getFogSightMultiplier() {
+    return Math.max(0.42, 1 - this.fogBoost * 24);
+  }
+
+  extinguishFire(cf) {
+    if (!cf || cf.extinguished) return false;
+    cf.extinguished = true;
+    cf.flame.visible = false;
+    cf.light.visible = false;
+    cf.light.intensity = 0;
+    return true;
+  }
+
+  addMissionTrackTrail(points) {
+    const curve = new THREE.CatmullRomCurve3(
+      points.map((p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z) + 0.08, p.z))
+    );
+    const steps = 28;
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      const p = curve.getPoint(t);
+      const next = curve.getPoint(Math.min(1, t + 0.03));
+      const yaw = Math.atan2(next.x - p.x, next.z - p.z);
+      const kind = i % 3 === 1 ? 'twig' : i % 4 === 2 ? 'grass' : 'boot';
+      const entry = this._createTrackMarker(p.x, p.z, yaw, kind, false, true);
+      this.missionTracks.push(entry);
+    }
+  }
+
+  spawnScoutCampsite(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 1.5, 6), flatMat(0x475e41));
+    bedroll.rotation.z = Math.PI / 2;
+    bedroll.position.set(-0.9, 0.25, 0.4);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.45), flatMat(0x5e4128));
+    pack.position.set(0.8, 0.25, -0.5);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.12, 5, 8), flatMat(0x4f4e49));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.08;
+    const beacon = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x7df5dc, transparent: true, opacity: 0.55, depthWrite: false })
+    );
+    beacon.position.y = 1.4;
+    beacon.scale.set(1.6, 1.6, 1);
+    g.add(bedroll, pack, ring, beacon);
+    this.missionGroup.add(g);
+    return { pos: new THREE.Vector3(x, y, z), beacon };
+  }
+
+  spawnHiddenMessage(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const stump = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 0.85, 7), flatMat(0x4d3827));
+    stump.position.y = 0.42;
+    const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.45, 6), flatMat(0xe8dcba));
+    scroll.rotation.z = Math.PI / 2;
+    scroll.position.y = 0.92;
+    const seal = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), flatMat(0xc4362e));
+    seal.position.set(0, 0.96, 0.06);
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xf7d877, transparent: true, opacity: 0.72, depthWrite: false })
+    );
+    glow.position.y = 1.35;
+    glow.scale.set(1.5, 1.5, 1);
+    g.add(stump, scroll, seal, glow);
+    this.missionGroup.add(g);
+    return { pos: new THREE.Vector3(x, y, z), group: g, glow };
+  }
+
+  spawnWarningBeacon(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const wood = flatMat(0x523924);
+    for (const [px, pz] of [[-0.65, -0.65], [0.65, -0.65], [-0.65, 0.65], [0.65, 0.65]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 2.4, 5), wood);
+      leg.position.set(px, 1.2, pz);
+      g.add(leg);
+    }
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.75, 0.65, 7), flatMat(0x3b3d3e));
+    bowl.position.y = 2.45;
+    const logs = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.95, 6), flatMat(0x3a2a1c));
+    logs.position.y = 2.95;
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a1a }));
+    flame.position.y = 4.1;
+    flame.visible = false;
+    const light = new THREE.PointLight(0xff6b21, 0, 35, 1.4);
+    light.position.y = 4.4;
+    g.add(bowl, logs, flame, light);
+    this.missionGroup.add(g);
+    this.warningBeacon = { pos: new THREE.Vector3(x, y, z), flame, light, lit: false, sabotaged: false };
+    return this.warningBeacon;
+  }
+
+  spawnCampTorches(positions) {
+    for (const [tx, tz] of positions) {
+      const y = getTerrainHeight(tx, tz);
+      const g = new THREE.Group();
+      g.position.set(tx, y, tz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.85, 5), flatMat(0x4a3524));
+      post.position.y = 0.92;
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 5), new THREE.MeshBasicMaterial({ color: 0xff9433 }));
+      flame.position.y = 2.15;
+      const light = new THREE.PointLight(0xff963b, 2.3, 18, 1.5);
+      light.position.y = 2.35;
+      g.add(post, flame, light);
+      this.missionGroup.add(g);
+      const cf = { group: g, flame, light, baseIntensity: 2.3, x: tx, y, z: tz, extinguished: false };
+      this.campfires.push(cf);
+      this.missionCampfires.push(cf);
+    }
+  }
+
+  spawnBaronOutpost(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const stone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.92, flatShading: true });
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 1.5), stone);
+    pL.position.set(-3.2, 2.6, 0);
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 1.5), stone);
+    pR.position.set(3.2, 2.6, 0);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, 0.35), flatMat(0x2a4f6e));
+    banner.position.set(0, 4.7, 0);
+    const beacon = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x74d4ff, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    beacon.position.set(0, 6.2, 0);
+    beacon.scale.set(3.0, 3.0, 1);
+    g.add(pL, pR, banner, beacon);
+    g.rotation.y = 0.75;
+    this.missionGroup.add(g);
+    return { pos: new THREE.Vector3(x, y, z), group: g };
+  }
+
+  spawnAmbushTraps(specs) {
+    const spikeMat = flatMat(0x5c3e26);
+    const ironTip = flatMat(0x9ca4ab, { metalness: 0.6, roughness: 0.35 });
+    for (const [tx, tz] of specs) {
+      const y = getTerrainHeight(tx, tz);
+      const g = new THREE.Group();
+      g.position.set(tx, y, tz);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.28, 0.55), spikeMat);
+      base.position.y = 0.14;
+      g.add(base);
+      for (let i = -2; i <= 2; i++) {
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.12, 1.05, 4), ironTip);
+        sp.position.set(i * 0.45, 0.55, 0);
+        sp.rotation.x = 0.35;
+        g.add(sp);
+      }
+      g.rotation.y = 0.75;
+      this.missionGroup.add(g);
+      this.missionTraps.push({ x: tx, z: tz, r: 1.45, cooldown: 0 });
+    }
+  }
+
+  spawnLookoutTowerAndBridge(x, z, onRopeSevered) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    const timber = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.94, flatShading: true });
+    for (const [px, pz] of [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 7.6, 6), timber);
+      post.position.set(px, 3.8, pz);
+      g.add(post);
+    }
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.4, 4.6), flatMat(0x63482d));
+    deck.position.y = 6.2;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 2.2, 4), flatMat(0x4b3b29));
+    roof.position.y = 9.4;
+    roof.rotation.y = Math.PI / 4;
+    g.add(deck, roof);
+
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.position.set(-7.5, 1.8, 4.5);
+    bridgeGroup.rotation.y = 0.55;
+    const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 2.6), flatMat(0x6b4d31));
+    bridgeGroup.add(plankDeck);
+    const anchorPost = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.8, 6), timber);
+    anchorPost.position.set(4.1, 1.8, 0);
+    bridgeGroup.add(anchorPost);
+
+    const ropeMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6),
+      new THREE.MeshStandardMaterial({ color: 0xe3b856, emissive: 0xd98e26, emissiveIntensity: 0.65 })
+    );
+    ropeMesh.position.set(3.2, 2.5, 0);
+    ropeMesh.rotation.z = 0.72;
+    const ropeGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    ropeGlow.position.set(3.2, 2.65, 0);
+    ropeGlow.scale.set(1.9, 1.9, 1);
+    bridgeGroup.add(ropeMesh, ropeGlow);
+    g.add(bridgeGroup);
+    this.missionGroup.add(g);
+
+    g.updateMatrixWorld(true);
+    const ropeWorld = new THREE.Vector3();
+    ropeMesh.getWorldPosition(ropeWorld);
+    const bridgeState = { plankDeck, ropeMesh, ropeGlow, dropped: false, dropAnim: 0, ropePos: ropeWorld, towerTopPos: new THREE.Vector3(x, y + 6.4, z) };
+    this.lookoutBridge = bridgeState;
+
+    this.missionShootTargets.push({
+      id: 'bridge_rope',
+      pos: ropeWorld,
+      radius: 0.95,
+      hit: false,
+      onHit: () => {
+        bridgeState.dropped = true;
+        ropeMesh.visible = false;
+        ropeGlow.visible = false;
+        if (onRopeSevered) onRopeSevered();
+      }
+    });
+    return bridgeState;
+  }
+
+  spawnStolenWagon(x, z) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = 0.6;
+    const timber = flatMat(0x5b4129);
+    const canvas = flatMat(0xa59a7f);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.9, 1.9), timber);
+    bed.position.y = 0.95;
+    const canopy = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 3.3, 7, 1, false, 0, Math.PI), canvas);
+    canopy.rotation.z = Math.PI / 2;
+    canopy.position.y = 1.45;
+    g.add(bed, canopy);
+    const wGeo = new THREE.TorusGeometry(0.48, 0.08, 5, 10);
+    for (const [wx, wz] of [[-1.1, 1.0], [1.1, 1.0], [-1.1, -1.0], [1.1, -1.0]]) {
+      const wheel = new THREE.Mesh(wGeo, timber);
+      wheel.position.set(wx, 0.5, wz);
+      g.add(wheel);
+    }
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x7ef2d4, transparent: true, opacity: 0.65, depthWrite: false })
+    );
+    glow.position.y = 2.9;
+    glow.scale.set(2.2, 2.2, 1);
+    g.add(glow);
+    this.missionGroup.add(g);
+    const col = { x, z, r: 2.0, height: 2.5, kind: 'building' };
+    this.colliders.push(col);
+    this.missionColliders.push(col);
+    return { pos: new THREE.Vector3(x, y, z), glow };
+  }
+
+  spawnRiverBridge(x, z, yaw, withSabotageRopes = false, onRopeHit = null) {
+    const y = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = yaw;
+    const timber = flatMat(0x63482d);
+    const river = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.5, 24),
+      new THREE.MeshStandardMaterial({ color: 0x264654, roughness: 0.25, metalness: 0.35, transparent: true, opacity: 0.85 })
+    );
+    river.rotation.x = -Math.PI / 2;
+    river.position.y = 0.08;
+    g.add(river);
+
+    const deckGroup = new THREE.Group();
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.42, 3.6), timber);
+    deck.position.y = 1.05;
+    deckGroup.add(deck);
+    for (const side of [-1.65, 1.65]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 0.14), timber);
+      rail.position.set(0, 1.95, side);
+      deckGroup.add(rail);
+      for (const px of [-4.2, 0, 4.2]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.4, 5), timber);
+        post.position.set(px, 1.2, side);
+        deckGroup.add(post);
+      }
+    }
+    g.add(deckGroup);
+
+    const ropeObjects = [];
+    let oilFlame = null;
+    if (withSabotageRopes) {
+      oilFlame = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 6), new THREE.MeshBasicMaterial({ color: 0xff7b24 }));
+      oilFlame.position.set(0, 2.1, 0);
+      oilFlame.visible = false;
+      deckGroup.add(oilFlame);
+      const ropeOffsets = [
+        { id: 'bridge_rope_1', x: 3.4, y: 2.35, z: -1.65 },
+        { id: 'bridge_rope_2', x: 3.4, y: 2.35, z: 1.65 }
+      ];
+      for (const ro of ropeOffsets) {
+        const ropeMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.12, 2.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0xf2c85b, emissive: 0xd98e26, emissiveIntensity: 0.7 })
+        );
+        ropeMesh.position.set(ro.x, ro.y, ro.z);
+        ropeMesh.rotation.z = 0.55;
+        const glow = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.85, depthWrite: false })
+        );
+        glow.position.set(ro.x, ro.y + 0.15, ro.z);
+        glow.scale.set(1.7, 1.7, 1);
+        deckGroup.add(ropeMesh, glow);
+        g.updateMatrixWorld(true);
+        const worldPos = new THREE.Vector3();
+        ropeMesh.getWorldPosition(worldPos);
+        ropeObjects.push({ id: ro.id, mesh: ropeMesh, glow, pos: worldPos, cut: false });
+        this.missionShootTargets.push({
+          id: ro.id,
+          pos: worldPos,
+          radius: 0.95,
+          hit: false,
+          onHit: () => {
+            ropeMesh.visible = false;
+            glow.visible = false;
+            const entry = ropeObjects.find((r) => r.id === ro.id);
+            if (entry) entry.cut = true;
+            if (onRopeHit) onRopeHit(ro.id);
+          }
+        });
+      }
+    }
+    this.missionGroup.add(g);
+    const state = { pos: new THREE.Vector3(x, y, z), deckGroup, oilFlame, oilPlaced: false, ropes: ropeObjects, collapsed: false, collapseAnim: 0 };
+    if (withSabotageRopes) this.burningBridge = state;
+    return state;
+  }
+
+  spawnWargalCanyon() {
+    const stoneMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.95, flatShading: true });
+    const wallSpecs = [
+      [-26, 17, 7, 6.2, 4.5], [-16, 25, 7, 5.8, 4.2],
+      [-18, 8, 6.5, 6.5, 4.2], [-6, 19, 6.5, 6.0, 4.5],
+      [-5, -2, 6.5, 6.8, 4.5], [7, 10, 6.5, 6.2, 4.4],
+      [8, -14, 7.2, 6.5, 4.6], [19, -2, 7.2, 6.2, 4.6],
+      [21, -26, 7.5, 6.8, 4.8], [31, -15, 7.0, 6.4, 4.6]
+    ];
+    for (const [wx, wz, w, h, d] of wallSpecs) {
+      const wy = getTerrainHeight(wx, wz);
+      const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(Math.max(w, d) * 0.55, 0), stoneMat);
+      cliff.position.set(wx, wy + h * 0.4, wz);
+      cliff.scale.set(1.15, h / 4.2, 0.95);
+      cliff.castShadow = true;
+      this.missionGroup.add(cliff);
+      const col = { x: wx, z: wz, r: Math.max(w, d) * 0.42, height: h, kind: 'rock' };
+      this.colliders.push(col);
+      this.missionColliders.push(col);
+    }
+    const ex = 29;
+    const ez = -25;
+    const ey = getTerrainHeight(ex, ez);
+    const exitBeacon = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x7ef2a6, transparent: true, opacity: 0.8, depthWrite: false })
+    );
+    exitBeacon.position.set(ex, ey + 2.4, ez);
+    exitBeacon.scale.set(2.8, 2.8, 1);
+    this.missionGroup.add(exitBeacon);
+    return { exitPos: new THREE.Vector3(ex, ey, ez) };
+  }
+
+  spawnFarmsteadDefenses() {
+    // Positioned cleanly inside playable bounds on ALL maps (including Castle Redmont) & directly visible!
+    const timber = flatMat(0x6c4c2e);
+    const bannerMat = flatMat(0x2f5e3b);
+    const fencePos = new THREE.Vector3(-42, getTerrainHeight(-42, 43), 43);
+    const fg = new THREE.Group();
+    fg.position.copy(fencePos);
+    fg.rotation.y = 0.72;
+    for (let i = -4; i <= 4; i++) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 2.2, 6), timber);
+      post.position.set(i * 1.15, 1.1, 0);
+      post.castShadow = true;
+      fg.add(post);
+    }
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 0.22), timber);
+    rail1.position.y = 1.65;
+    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 0.22), timber);
+    rail2.position.y = 0.85;
+    // Defensive Redmont pennants & subtle beacon so the rear fence is unmistakable!
+    for (const sx of [-4.6, 4.6]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.8, 5), timber);
+      pole.position.set(sx, 1.9, 0);
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.1, 0.08), bannerMat);
+      flag.position.set(sx + 0.42, 3.1, 0);
+      fg.add(pole, flag);
+    }
+    fg.add(rail1, rail2);
+    this.missionGroup.add(fg);
+
+    // High-ground archer timber deck overlooking the raid approach
+    const hx = -32;
+    const hz = 33;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 4.6), flatMat(0x5c4631));
+    deck.position.set(hx, getTerrainHeight(hx, hz) + 0.45, hz);
+    deck.receiveShadow = true;
+    this.missionGroup.add(deck);
+    return { fencePos };
+  }
+
+  spawnShadowCitadel(onBeaconHit) {
+    const c = LANDMARKS.camp;
+    const stoneMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.93, flatShading: true });
+    const towerOffsets = [
+      { dx: -12, dz: 10, beaconId: 'citadel_beacon_1' },
+      { dx: 12, dz: -10, beaconId: 'citadel_beacon_2' },
+      { dx: -12, dz: -11, beaconId: null },
+      { dx: 12, dz: 9, beaconId: null }
+    ];
+    const beacons = [];
+    for (const t of towerOffsets) {
+      const tx = c.x + t.dx;
+      const tz = c.z + t.dz;
+      const ty = getTerrainHeight(tx, tz);
+      const tw = new THREE.Group();
+      tw.position.set(tx, ty, tz);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.4, 6.8, 3.4), stoneMat);
+      base.position.y = 3.4;
+      tw.add(base);
+      if (t.beaconId) {
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.6, 0.5, 6), flatMat(0x3a3b3d));
+        bowl.position.y = 7.05;
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.9, 6), new THREE.MeshBasicMaterial({ color: 0xff8c2b }));
+        flame.position.y = 8.1;
+        const glow = new THREE.Sprite(
+          new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false })
+        );
+        glow.position.y = 8.3;
+        glow.scale.set(2.8, 2.8, 1);
+        const light = new THREE.PointLight(0xff8c33, 3.2, 28, 1.4);
+        light.position.y = 8.4;
+        tw.add(bowl, flame, glow, light);
+        const worldPos = new THREE.Vector3(tx, ty + 8.1, tz);
+        const bObj = { id: t.beaconId, pos: worldPos, flame, glow, light, disabled: false };
+        beacons.push(bObj);
+        this.missionShootTargets.push({
+          id: t.beaconId,
+          pos: worldPos,
+          radius: 1.15,
+          hit: false,
+          onHit: () => {
+            bObj.disabled = true;
+            flame.visible = false;
+            glow.visible = false;
+            light.intensity = 0;
+            if (onBeaconHit) onBeaconHit(t.beaconId);
+          }
+        });
+      }
+      this.missionGroup.add(tw);
+      const col = { x: tx, z: tz, r: 2.0, height: 7.0, kind: 'ruin' };
+      this.colliders.push(col);
+      this.missionColliders.push(col);
+    }
+
+    const trapCoords = [[c.x - 8, c.z + 5], [c.x - 3, c.z + 7], [c.x + 6, c.z + 4]];
+    for (const [px, pz] of trapCoords) {
+      const py = getTerrainHeight(px, pz);
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.12, 1.7), flatMat(0x555852));
+      plate.position.set(px, py + 0.06, pz);
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xff6b57, transparent: true, opacity: 0.0, depthWrite: false })
+      );
+      glow.position.set(px, py + 0.55, pz);
+      glow.scale.set(1.8, 1.8, 1);
+      this.missionGroup.add(plate, glow);
+      this.missionTraps.push({ x: px, z: pz, r: 1.15, hidden: true, triggered: false, glow, cooldown: 0 });
+    }
+    return { beacons };
+  }
+
+  /** Mission 13: 3 Unlit Coastal Signal Beacons (lightable via flint [G] OR Longbow fire-arrow!) */
+  spawnSignalBeacons(coords, onBeaconLit) {
+    const beacons = [];
+    const wood = flatMat(0x523924);
+    const iron = flatMat(0x3a3d40);
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 2.0);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+
+      for (const [px, pz] of [[-0.65, -0.65], [0.65, -0.65], [-0.65, 0.65], [0.65, 0.65]]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 2.2, 5), wood);
+        leg.position.set(px, 1.1, pz);
+        g.add(leg);
+      }
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.78, 0.65, 7), iron);
+      bowl.position.y = 2.35;
+      const pyre = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.9, 6), flatMat(0x3a2a1c));
+      pyre.position.y = 2.85;
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.7, 6), new THREE.MeshBasicMaterial({ color: 0xff7b1f }));
+      flame.position.y = 3.95;
+      flame.visible = false;
+      const light = new THREE.PointLight(0xff8029, 0, 32, 1.4);
+      light.position.y = 4.2;
+      const guideGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x7ef5dc, transparent: true, opacity: 0.7, depthWrite: false })
+      );
+      guideGlow.position.y = 3.4;
+      guideGlow.scale.set(2.2, 2.2, 1);
+
+      g.add(bowl, pyre, flame, light, guideGlow);
+      this.missionGroup.add(g);
+
+      const id = `signal_beacon_${idx + 1}`;
+      const pos = new THREE.Vector3(safe.x, y, safe.z);
+      const entry = {
+        id,
+        label: `Coastal Beacon ${idx + 1}`,
+        pos,
+        flame,
+        light,
+        guideGlow,
+        lit: false,
+        ignite(byArrow = false) {
+          if (this.lit) return false;
+          this.lit = true;
+          this.flame.visible = true;
+          this.light.intensity = 3.8;
+          this.guideGlow.visible = false;
+          if (onBeaconLit) onBeaconLit(this, byArrow);
+          return true;
+        }
+      };
+      beacons.push(entry);
+
+      // Also allow lighting from range with a Longbow fire-arrow!
+      this.missionShootTargets.push({
+        id,
+        pos: new THREE.Vector3(safe.x, y + 2.8, safe.z),
+        radius: 1.55,
+        hit: false,
+        onHit: () => {
+          entry.ignite(true);
+        }
+      });
+    });
+    return beacons;
+  }
+
+  /** Mission 17: Snowy Outpost Central War Table with Stealable Sea Chart */
+  spawnSeaChartTable(rx, rz) {
+    const safe = this.findSafeSpawn(rx, rz, 2.0);
+    const y = getTerrainHeight(safe.x, safe.z);
+    const g = new THREE.Group();
+    g.position.set(safe.x, y, safe.z);
+
+    const timber = flatMat(0x5b4129);
+    const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 1.3), timber);
+    table.position.y = 0.48;
+    table.castShadow = true;
+    const chart = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.06, 0.9), flatMat(0xe8dcba));
+    chart.position.set(0, 0.98, 0);
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.28, 6), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
+    lantern.position.set(0.75, 1.12, -0.35);
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xf7d877, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    glow.position.y = 1.65;
+    glow.scale.set(2.0, 2.0, 1);
+
+    g.add(table, chart, lantern, glow);
+    this.missionGroup.add(g);
+    return { pos: new THREE.Vector3(safe.x, y, safe.z), chart, glow };
+  }
+
+  /** Mission 18: Castle Redmont Outer Gate Barricade & Banner Defense Point */
+  spawnCastleGateDefense() {
+    const safe = this.findSafeSpawn(-38, 39, 2.5);
+    const y = getTerrainHeight(safe.x, safe.z);
+    const g = new THREE.Group();
+    g.position.set(safe.x, y, safe.z);
+    g.rotation.y = 0.74;
+
+    const stone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.92, flatShading: true });
+    const timber = flatMat(0x634529);
+    const bannerMat = flatMat(0x2d5e3b);
+
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.2, 1.6), stone);
+    pL.position.set(-4.2, 2.6, 0);
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.2, 1.6), stone);
+    pR.position.set(4.2, 2.6, 0);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.9, 1.2), timber);
+    beam.position.set(0, 4.8, 0);
+    const gateBar = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.6, 0.35), timber);
+    gateBar.position.set(0, 0.85, 0);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.5, 0.12), bannerMat);
+    banner.position.set(0, 3.3, 0.65);
+
+    g.add(pL, pR, beam, gateBar, banner);
+    this.missionGroup.add(g);
+
+    // Nearby infinite arrow refill crate so defender never soft-locks across 3 waves
+    this._addArrowRefill(-26, 28);
+    return { gatePos: new THREE.Vector3(safe.x, y, safe.z) };
+  }
+
+  // --- Environment & Stealth Queries ---
+  setRangerSense(active) {
+    this.senseActive = active;
+  }
+
+  advanceTimePreset() {
+    if (this.timeOfDay < 0.45) this.timeOfDay = 0.72;
+    else if (this.timeOfDay < 0.8) this.timeOfDay = 0.92;
+    else this.timeOfDay = 0.27;
+  }
+
+  getTimeLabel() {
+    const t = this.timeOfDay % 1;
+    if (t >= 0.2 && t < 0.42) return 'Morning';
+    if (t >= 0.42 && t < 0.66) return 'Afternoon';
+    if (t >= 0.66 && t < 0.8) return 'Dusk';
+    return 'Moonlit Night';
+  }
+
+  getNightFactor() {
+    const sunElev = Math.sin((this.timeOfDay - 0.2) * Math.PI * 2);
+    return Math.max(0, Math.min(1, -sunElev * 1.4 + 0.15));
+  }
+
+  isInsideBush(x, z) {
+    for (const b of this.stealthBushes) {
+      if (Math.hypot(x - b.x, z - b.z) < b.r) return true;
+    }
+    return false;
+  }
+
+  getEnvironmentStealth(x, z) {
+    const inThickBrush = this.isInsideBush(x, z);
+    let nearTree = false;
+    let underCanopy = false;
+    let nearRockOrRuin = false;
+
+    for (const c of this.colliders) {
+      const d = Math.hypot(x - c.x, z - c.z) - c.r;
+      if (c.kind === 'tree') {
+        if (d < 1.85) nearTree = true;
+        if (d < (c.canopyR || 2.8)) underCanopy = true;
+      } else if (c.kind === 'rock' || c.kind === 'ruin') {
+        if (d < 2.4) nearRockOrRuin = true;
+      }
+    }
+
+    let torchlight = 0;
+    for (const cf of this.campfires) {
+      if (cf.extinguished) continue;
+      const d = Math.hypot(x - cf.x, z - cf.z);
+      if (d < 11.5) torchlight = Math.max(torchlight, Math.pow(1 - d / 11.5, 1.4));
+    }
+
+    const nightFactor = this.getNightFactor();
+    const hasCover = inThickBrush || nearTree || nearRockOrRuin;
+    const inShadow = (nightFactor > 0.55 || underCanopy || inThickBrush || nearRockOrRuin) && torchlight < 0.25;
+    const openSunlight = !inShadow && nightFactor < 0.55 ? (1 - nightFactor) * (underCanopy ? 0.2 : 1.0) : 0;
+
+    // Map-tailored Ranger Cloak environmental camouflage tint!
+    const blendColor = new THREE.Color(0xffffff);
+    if (this.mapId === 'castle') {
+      blendColor.setRGB(0.42, 0.45, 0.49); // Dark stone shadow & fortress alcove
+    } else if (this.mapId === 'skandia') {
+      blendColor.setRGB(0.68, 0.74, 0.78); // Frosted snow-pine & slate-gray mist
+    } else if (this.mapId === 'wargal') {
+      blendColor.setRGB(0.50, 0.49, 0.44); // Canyon rock & mossy lichen
+    } else if (inThickBrush) {
+      blendColor.setRGB(0.46, 0.56, 0.44);
+    } else if (nearRockOrRuin) {
+      blendColor.setRGB(0.52, 0.54, 0.51);
+    } else if (nearTree) {
+      blendColor.setRGB(0.50, 0.49, 0.43);
+    } else if (inShadow) {
+      blendColor.setRGB(0.48, 0.52, 0.54);
+    }
+
+    return { inThickBrush, nearTree, nearRockOrRuin, hasCover, inShadow, torchlight, openSunlight, nightFactor, blendColor };
+  }
+
+  /**
+   * Finds a guaranteed collision-free spawn coordinate inside the active map bounds
+   * so players, Tug, and wave enemies NEVER spawn stuck inside walls, rocks, or fences.
+   */
+  findSafeSpawn(x, z, entityRadius = 0.65) {
+    const maxR = this.mapId === 'castle' ? 68 : 74;
+    let cx = Number.isFinite(x) ? x : 0;
+    let cz = Number.isFinite(z) ? z : 0;
+
+    // Clamp inside playable arena radius
+    const d0 = Math.hypot(cx, cz);
+    if (d0 > maxR) {
+      cx = (cx / d0) * maxR;
+      cz = (cz / d0) * maxR;
+    }
+
+    const isFree = (tx, tz) => {
+      if (Math.hypot(tx, tz) > maxR) return false;
+      for (const c of this.colliders) {
+        if (Math.hypot(tx - c.x, tz - c.z) < entityRadius + c.r + 0.35) return false;
+      }
+      return true;
+    };
+
+    if (isFree(cx, cz)) return { x: cx, z: cz };
+
+    // Bounded spiral search (at most 16 probes -> guaranteed O(1) termination!)
+    for (let ring = 1; ring <= 4; ring++) {
+      const stepR = ring * 2.2;
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + ring * 0.4;
+        const nx = cx + Math.cos(a) * stepR;
+        const nz = cz + Math.sin(a) * stepR;
+        if (isFree(nx, nz)) return { x: nx, z: nz };
+      }
+    }
+    return { x: cx, z: cz };
+  }
+
+  resolveCollisions(pos, radius, entityY, canClearLogs = false) {
+    if (!Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
+      pos.x = 0;
+      pos.z = 0;
+    }
+    const maxR = this.mapId === 'castle' ? 71 : 78;
+    const dist = Math.hypot(pos.x, pos.z);
+    if (dist > maxR) {
+      pos.x = (pos.x / dist) * maxR;
+      pos.z = (pos.z / dist) * maxR;
+    }
+
+    for (const c of this.colliders) {
+      const dx = pos.x - c.x;
+      const dz = pos.z - c.z;
+      const minD = radius + c.r;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minD * minD && dSq > 0.0001) {
+        const d = Math.sqrt(dSq);
+        const push = minD - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
+      }
+    }
+
+    for (const log of this.jumpLogs) {
+      if (canClearLogs && entityY >= log.topY - 0.35) continue;
+      const dx = pos.x - log.x;
+      const dz = pos.z - log.z;
+      const cos = Math.cos(-log.yaw);
+      const sin = Math.sin(-log.yaw);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      const clampedX = Math.max(-log.halfLen, Math.min(log.halfLen, lx));
+      const diffX = lx - clampedX;
+      const diffZ = lz;
+      const minD = radius + log.radius;
+      const dSq = diffX * diffX + diffZ * diffZ;
+      if (dSq < minD * minD && dSq > 0.0001) {
+        const d = Math.sqrt(dSq);
+        const push = minD - d;
+        const nLocalX = diffX / d;
+        const nLocalZ = diffZ / d;
+        const wCos = Math.cos(log.yaw);
+        const wSin = Math.sin(log.yaw);
+        pos.x += (nLocalX * wCos - nLocalZ * wSin) * push;
+        pos.z += (nLocalX * wSin + nLocalZ * wCos) * push;
+      }
+    }
+  }
+
+  update(dt, elapsed, playerPos) {
+    this.timeOfDay = (this.timeOfDay + dt * this.daySpeed) % 1;
+    const angle = (this.timeOfDay - 0.2) * Math.PI * 2;
+    const sunY = Math.sin(angle);
+    const sunX = Math.cos(angle);
+
+    const sunDist = 110;
+    this.sunLight.position.set(playerPos.x + sunX * sunDist, Math.max(12, Math.abs(sunY) * sunDist), playerPos.z + 32);
+    this.sunLight.target.position.set(playerPos.x, 0, playerPos.z);
+
+    this.sunOrb.position.set(playerPos.x + sunX * 145, sunY * 145, playerPos.z - 55);
+    this.moonOrb.position.set(playerPos.x - sunX * 145, -sunY * 145, playerPos.z - 55);
+    this.sunOrb.visible = sunY > -0.15;
+    this.moonOrb.visible = sunY < 0.2;
+
+    const dayMix = Math.max(0, Math.min(1, (sunY + 0.12) / 0.55));
+    const duskMix = Math.max(0, 1 - Math.abs(sunY - 0.08) * 3.8);
+
+    const skyNight = new THREE.Color(this.mapId === 'skandia' ? 0x122233 : 0x0c1622);
+    const skyDay = new THREE.Color(
+      this.mapId === 'skandia'
+        ? 0xb9cfdf
+        : this.mapId === 'castle'
+        ? 0x899aa6
+        : this.mapId === 'wargal'
+        ? 0xa4a99d
+        : 0x95b3a7
+    );
+    const skyDusk = new THREE.Color(0xc97b58);
+    const skyCol = skyNight.clone().lerp(skyDay, dayMix).lerp(skyDusk, duskMix * 0.65);
+
+    this.scene.background.copy(skyCol);
+    this.scene.fog.color.copy(skyCol);
+    const mapBaseFog = this.mapId === 'wargal' ? 0.0155 : this.mapId === 'skandia' ? 0.0105 : 0.011;
+    this.scene.fog.density = mapBaseFog + (1 - dayMix) * 0.005 + this.senseBlend * 0.002 + this.fogBoost;
+
+    this.sunLight.intensity = 0.62 + dayMix * 1.1 + this.lightningFlash * 2.2;
+    this.sunLight.color.setHex(
+      this.lightningFlash > 0.2 ? 0xdceeff : dayMix > 0.25 ? (duskMix > 0.45 ? 0xffb370 : 0xfff0cc) : 0x90b6e8
+    );
+    this.hemiLight.intensity = (this.mapId === 'skandia' ? 0.62 : 0.48) + dayMix * 0.42 + this.lightningFlash * 0.8;
+    this.starMat.opacity = Math.max(0, (0.32 - dayMix) * 2.8) * (this.weather === 'storm' ? 0.15 : 1);
+
+    if (this.weather === 'storm') {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 5.2);
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningFlash = 1.0;
+        this.lightningTimer = 4.5 + Math.random() * 6.5;
+      }
+    } else {
+      this.lightningFlash = 0;
+    }
+
+    this.windTimer += dt;
+    const windAngle = Math.sin(this.windTimer * 0.09) * 1.1 + 0.65;
+    this.windDir.set(Math.cos(windAngle), Math.sin(windAngle)).normalize();
+    this.windStrength = 1.6 + this.windBoost + (Math.sin(this.windTimer * 0.23) * 0.5 + 0.5) * 3.2;
+
+    if (this.rainLines && this.rainLines.visible) {
+      const rPos = this.rainLines.geometry.attributes.position;
+      const fallSpd = this.weather === 'storm' ? 32 : 22;
+      const slantX = this.windDir.x * this.windStrength * 0.14;
+      const slantZ = this.windDir.y * this.windStrength * 0.14;
+      for (let i = 0; i < rPos.count; i += 2) {
+        let x = rPos.getX(i) + slantX * dt * 10;
+        let y = rPos.getY(i) - fallSpd * dt;
+        let z = rPos.getZ(i) + slantZ * dt * 10;
+        if (y < playerPos.y - 2) {
+          y = playerPos.y + 18 + Math.random() * 8;
+          x = playerPos.x + (Math.random() - 0.5) * 68;
+          z = playerPos.z + (Math.random() - 0.5) * 68;
+        }
+        rPos.setXYZ(i, x, y, z);
+        rPos.setXYZ(i + 1, x - slantX, y - 1.15, z - slantZ);
+      }
+      rPos.needsUpdate = true;
+    }
+
+    for (const tr of this.missionTraps) {
+      if (tr.hidden && tr.glow) tr.glow.material.opacity = tr.triggered ? 0 : this.senseBlend * 0.85;
+    }
+
+    // Wind leaves / snowflakes / fireflies
+    const posAttr = this.windParticles.geometry.attributes.position;
+    const isNight = dayMix < 0.35;
+    if (this.mapId === 'skandia') {
+      this.windParticlesMat.color.setHex(0xf2f8ff);
+      this.windParticlesMat.size = 0.52;
+    } else {
+      this.windParticlesMat.color.setHex(isNight ? 0xbef574 : 0xd9e8b8);
+      this.windParticlesMat.size = isNight ? 0.55 : 0.38;
+    }
+
+    for (let i = 0; i < posAttr.count; i++) {
+      let px = posAttr.getX(i) + this.windDir.x * this.windStrength * dt * 1.2;
+      let py = posAttr.getY(i) + (this.mapId === 'skandia' ? -dt * 1.8 : Math.sin(elapsed * 1.8 + i) * dt * 0.35);
+      let pz = posAttr.getZ(i) + this.windDir.y * this.windStrength * dt * 1.2;
+      if (px - playerPos.x > 65) px -= 130;
+      if (px - playerPos.x < -65) px += 130;
+      if (pz - playerPos.z > 65) pz -= 130;
+      if (pz - playerPos.z < -65) pz += 130;
+      if (py < 1.2) py = 13;
+      if (py > 15) py = 2;
+      posAttr.setXYZ(i, px, py, pz);
+    }
+    posAttr.needsUpdate = true;
+
+    const nightBoost = 1 + (1 - dayMix) * 0.85;
+    for (const cf of this.campfires) {
+      if (cf.extinguished) {
+        cf.light.intensity = 0;
+        continue;
+      }
+      const flicker = 0.85 + Math.sin(elapsed * 13 + cf.x) * 0.14 + Math.cos(elapsed * 21) * 0.08;
+      cf.light.intensity = cf.baseIntensity * flicker * nightBoost;
+      cf.flame.scale.set(0.92 + flicker * 0.12, 0.85 + flicker * 0.28, 0.92 + flicker * 0.12);
+    }
+
+    if (this.lookoutBridge && this.lookoutBridge.dropped && this.lookoutBridge.dropAnim < 1) {
+      this.lookoutBridge.dropAnim = Math.min(1, this.lookoutBridge.dropAnim + dt * 2.4);
+      this.lookoutBridge.plankDeck.rotation.z = -this.lookoutBridge.dropAnim * 0.72;
+      this.lookoutBridge.plankDeck.position.y = -this.lookoutBridge.dropAnim * 2.1;
+    }
+
+    if (this.burningBridge && this.burningBridge.collapsed && this.burningBridge.collapseAnim < 1) {
+      this.burningBridge.collapseAnim = Math.min(1, this.burningBridge.collapseAnim + dt * 2.2);
+      this.burningBridge.deckGroup.position.y = -this.burningBridge.collapseAnim * 1.6;
+      this.burningBridge.deckGroup.rotation.z = -this.burningBridge.collapseAnim * 0.35;
+    }
+
+    if (this.warningBeacon && this.warningBeacon.lit) {
+      const f = 0.9 + Math.sin(elapsed * 16) * 0.15;
+      this.warningBeacon.flame.scale.set(f, 0.9 + f * 0.3, f);
+      this.warningBeacon.light.intensity = 4.2 * f;
+    }
+
+    const targetSense = this.senseActive ? 1 : 0;
+    this.senseBlend += (targetSense - this.senseBlend) * Math.min(1, dt * 6);
+
+    for (const tr of this.trackEntries) {
+      const pulse = 0.78 + Math.sin(elapsed * 3.8 + tr.phase) * 0.22;
+      if (tr.kind === 'boot' || tr.kind === 'hoof') {
+        if (tr.isSnowMap) {
+          // Crisp snow footprints remain naturally visible even without Ranger Sense, then glow bright when Sense is ON!
+          tr.glowMats[0].color.copy(tr.snowColor).lerp(tr.glowColor, this.senseBlend);
+          tr.glowMats[0].opacity = (tr.crispInSnow ? 0.62 : 0.42) + this.senseBlend * 0.36 * pulse;
+        } else {
+          tr.glowMats[0].opacity = 0.12 + this.senseBlend * 0.82 * pulse;
+        }
+      } else {
+        tr.glowMats[0].emissiveIntensity = this.senseBlend * 1.4 * pulse;
+      }
+      tr.moteMat.opacity = this.senseBlend * 0.65 * pulse;
+      tr.mote.position.y = 0.4 + Math.sin(elapsed * 2.5 + tr.phase) * 0.18;
+    }
+
+    for (const d of this.deerList) {
+      const distPlayer = d.model.root.position.distanceTo(playerPos);
+      if (distPlayer < 13) d.fleeTimer = 2.6;
+      const mult = d.fleeTimer > 0 ? 3.4 : 1.0;
+      d.fleeTimer = Math.max(0, d.fleeTimer - dt);
+
+      d.angle += d.speed * mult * dt;
+      const nx = d.cx + Math.cos(d.angle) * d.r;
+      const nz = d.cz + Math.sin(d.angle) * d.r;
+      const dx = nx - d.model.root.position.x;
+      const dz = nz - d.model.root.position.z;
+      d.model.root.position.set(nx, getTerrainHeight(nx, nz), nz);
+      d.model.root.rotation.y = Math.atan2(dx, dz);
+
+      const stride = Math.sin(elapsed * (d.fleeTimer > 0 ? 15 : 5.5)) * (d.fleeTimer > 0 ? 0.6 : 0.25);
+      d.model.legs[0].rotation.x = stride;
+      d.model.legs[3].rotation.x = stride;
+      d.model.legs[1].rotation.x = -stride;
+      d.model.legs[2].rotation.x = -stride;
+
+      d.trackTimer += dt * mult;
+      if (d.trackTimer > 2.2) {
+        d.trackTimer = 0;
+        this.addDynamicTrack(nx, nz, d.model.root.rotation.y, true, true);
+      }
+    }
+  }
+}

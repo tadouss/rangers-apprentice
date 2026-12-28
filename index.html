@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d1410" />
+    <meta
+      name="description"
+      content="Play Shadow of Redmont Forest — a 3D third-person Ranger's Apprentice stealth-action adventure featuring Singleplayer and 2-Player LAN Co-op across 6 Ranger field missions."
+    />
+    <meta property="og:title" content="Shadow of Redmont Forest — Ranger's Apprentice 3D Game" />
+    <meta
+      property="og:description"
+      content="Step into Will's mottled cloak solo or in 2-player LAN Co-op across 6 medieval forest field missions."
+    />
+    <meta property="og:type" content="website" />
+    <title>Ranger's Apprentice — Shadow of Redmont Forest</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121c15'/%3E%3Cpath d='M32 8 L45 29 L38 29 L48 46 L35 46 L35 56 L29 56 L29 46 L16 46 L26 29 L19 29 Z' fill='%2389b07e'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="game-container"></div>
+
+    <!-- Ranger Sense, Stealth Cloak & Damage Screen Overlays -->
+    <div id="sense-vignette"></div>
+    <div id="stealth-vignette"></div>
+    <div id="damage-flash"></div>
+
+    <!-- Minimalist HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top-Left: Minimal Objective Tracker -->
+      <div id="objective-tracker">
+        <div id="tracker-header">
+          <span id="tracker-code">MISSION 1</span>
+          <span id="mission-timer" class="hidden">01:15</span>
+        </div>
+        <div id="tracker-title">The Vanishing Scout</div>
+        <ul id="tracker-list"></ul>
+        <div id="tracker-bonus" class="tracker-bonus"></div>
+        <div id="coop-hud-pill" class="hidden">Co-op · Connected</div>
+      </div>
+
+      <!-- Top Center: Visibility Eye, 0-100% Meter, Meta & Boss Bar -->
+      <div id="top-hud">
+        <div id="visibility-wrap" title="Ranger Cloak Stealth Visibility (0% Hidden - 100% Spotted)">
+          <div id="eye-row">
+            <div id="unseen-leaf" title="Cloak Unseen">
+              <svg viewBox="0 0 28 28" width="22" height="22">
+                <path
+                  d="M23 5 C13 5, 6 11, 5 23 C16 22, 23 15, 23 5 Z"
+                  fill="rgba(128, 224, 146, 0.25)"
+                  stroke="#90e89e"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path d="M5 23 Q13 15 21 7" fill="none" stroke="#b6f6c0" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+            </div>
+            <svg id="eye-svg" viewBox="0 0 80 44" width="68" height="38">
+              <path
+                id="eye-outline"
+                d="M6 22 Q40 4 74 22 Q40 40 6 22 Z"
+                fill="rgba(10,16,12,0.62)"
+                stroke="#a8bfa2"
+                stroke-width="2.2"
+              />
+              <clipPath id="eye-clip">
+                <path id="eye-clip-path" d="M6 22 Q40 21 74 22 Q40 23 6 22 Z" />
+              </clipPath>
+              <g clip-path="url(#eye-clip)">
+                <circle id="eye-iris" cx="40" cy="22" r="10.5" fill="#7fa87a" />
+                <circle id="eye-pupil" cx="40" cy="22" r="4.6" fill="#0d130f" />
+                <circle cx="43.5" cy="18.5" r="1.9" fill="rgba(255,255,255,0.72)" />
+              </g>
+              <line
+                id="eye-slit"
+                x1="12"
+                y1="22"
+                x2="68"
+                y2="22"
+                stroke="#9eb898"
+                stroke-width="1.6"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span id="visibility-pct">0%</span>
+          </div>
+          <div id="visibility-bar-track">
+            <div id="visibility-bar-fill"></div>
+          </div>
+          <div id="stealth-status-row">
+            <span id="stealth-label">UNSEEN</span>
+            <span class="dot">·</span>
+            <span id="cover-label">Forest Shadow</span>
+          </div>
+        </div>
+
+        <div id="objective-bar">
+          <div id="meta-strip">
+            <span id="map-badge">Redmont Forest</span>
+            <span class="dot">·</span>
+            <span id="time-badge">Morning</span>
+            <span class="dot">·</span>
+            <span id="bandit-count">Hostiles: 3</span>
+            <span class="dot">·</span>
+            <span id="wind-badge" title="Wind affects arrow flight">
+              <svg id="wind-arrow-svg" viewBox="0 0 24 24" width="14" height="14">
+                <path d="M12 3 L18 15 L12 12 L6 15 Z" fill="#c7dcc0" />
+              </svg>
+              <span id="wind-speed">Wind 2.1</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Boss Health Bar (Mission 6) -->
+        <div id="boss-bar-wrap" class="hidden">
+          <div id="boss-header">
+            <span id="boss-name">Warlord Kael</span>
+            <span id="boss-hp-text">320 / 320</span>
+          </div>
+          <div id="boss-track">
+            <div id="boss-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screen-Projected 3D Mission Waypoint -->
+      <div id="waypoint-marker" class="hidden">
+        <div class="wp-diamond"></div>
+        <div class="wp-meta">
+          <span id="wp-label">Objective</span>
+          <span id="wp-dist">42m</span>
+        </div>
+      </div>
+
+      <!-- Last 1-2 Remaining Targets Subtle Compass Markers -->
+      <div id="target-marker-1" class="target-compass hidden">
+        <div class="tc-ring"></div>
+        <span class="tc-text"></span>
+      </div>
+      <div id="target-marker-2" class="target-compass hidden">
+        <div class="tc-ring"></div>
+        <span class="tc-text"></span>
+      </div>
+
+      <!-- Center Aiming Reticle & Circular Stamina Wheel -->
+      <div id="reticle-wrap">
+        <div id="reticle">
+          <div class="ret-line ret-top"></div>
+          <div class="ret-line ret-bottom"></div>
+          <div class="ret-line ret-left"></div>
+          <div class="ret-line ret-right"></div>
+          <div class="ret-dot"></div>
+          <div id="drop-tick-1" class="drop-tick"></div>
+          <div id="drop-tick-2" class="drop-tick"></div>
+          <div id="wind-reticle-pip"></div>
+        </div>
+
+        <svg id="stamina-wheel" viewBox="0 0 48 48" width="46" height="46">
+          <circle class="stam-bg" cx="24" cy="24" r="18" />
+          <circle id="stam-arc" class="stam-arc" cx="24" cy="24" r="18" />
+        </svg>
+
+        <div id="hitmarker">
+          <span class="hm-arm hm-1"></span>
+          <span class="hm-arm hm-2"></span>
+          <span class="hm-arm hm-3"></span>
+          <span class="hm-arm hm-4"></span>
+        </div>
+      </div>
+
+      <!-- Floating Stealth/Combat Feed & Interact Prompt -->
+      <div id="feed-log"></div>
+      <div id="interact-prompt" class="hidden"></div>
+
+      <!-- Bottom Left: Subtle Health Bar + Stance / Hood / Tug / Sense Pills -->
+      <div id="bottom-left-hud">
+        <div id="stance-badges">
+          <span id="badge-stance" class="pill">Standing</span>
+          <span id="badge-hood" class="pill pill-active">Hood Up [H]</span>
+          <span id="badge-sense" class="pill pill-off">Ranger Sense [Q]</span>
+          <span id="badge-horse" class="pill pill-off">Tug: Whistle [T]</span>
+        </div>
+        <div id="health-wrap">
+          <div id="health-track">
+            <div id="health-fill"></div>
+          </div>
+          <span id="health-val">100</span>
+        </div>
+      </div>
+
+      <!-- Bottom Right: Weapon / Arrow & Saxe Knife Counters -->
+      <div id="bottom-right-hud">
+        <div id="slot-bow" class="weapon-slot active">
+          <span class="slot-key">1</span>
+          <svg viewBox="0 0 36 36" width="24" height="24" class="weapon-icon">
+            <path d="M9 28 Q26 18 9 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            <line x1="9" y1="8" x2="9" y2="28" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+            <line x1="6" y1="18" x2="29" y2="18" stroke="currentColor" stroke-width="1.8" />
+            <polygon points="31,18 25,15 26.5,18 25,21" fill="currentColor" />
+          </svg>
+          <div class="slot-info">
+            <span class="slot-name">Longbow</span>
+            <span id="arrow-count" class="slot-count">20</span>
+          </div>
+        </div>
+
+        <div id="slot-knife" class="weapon-slot">
+          <span class="slot-key">2</span>
+          <svg viewBox="0 0 36 36" width="24" height="24" class="weapon-icon">
+            <path d="M7 29 L14 22 L28 7 L25 17 L16 24 L10 30 Z" fill="currentColor" />
+            <line x1="12" y1="20" x2="17" y2="25" stroke="#0d130f" stroke-width="2" />
+          </svg>
+          <div class="slot-info">
+            <span class="slot-name">Saxe Knife</span>
+            <span id="knife-count" class="slot-count">5</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Minimal Controls Strip (synced with Keybindings) -->
+      <div id="controls-hint"></div>
+    </div>
+
+    <!-- 1. Clean Start Screen / Main Menu -->
+    <div id="main-menu-screen" class="screen-overlay">
+      <div class="overlay-card main-menu-card">
+        <div class="emblem">
+          <svg viewBox="0 0 64 64" width="56" height="56">
+            <path d="M32 6 L46 28 L38 28 L49 46 L35 46 L35 58 L29 58 L29 46 L15 46 L26 28 L18 28 Z" fill="#89b07e" opacity="0.95" />
+            <circle cx="32" cy="32" r="29" fill="none" stroke="#c8b88a" stroke-width="1.6" stroke-dasharray="4 3" />
+          </svg>
+        </div>
+        <p class="subtitle">A RANGER'S APPRENTICE STEALTH-ACTION ADVENTURE</p>
+        <h1>Shadow of Redmont Forest</h1>
+        <p class="story">
+          Step into Will's mottled cloak across an 18-mission Ranger story arc—spanning Redmont Forest, Castle Redmont,
+          Wargal Pass, and the Skandian Coast solo or in 2-player LAN Co-op.
+        </p>
+
+        <div class="mode-grid">
+          <button id="btn-singleplayer" class="mode-card">
+            <span class="mode-kicker">OFFLINE · SOLO</span>
+            <span class="mode-title">Singleplayer</span>
+            <span class="mode-desc">Full 18-mission offline campaign with local AI patrols, Mission Log replay, and Golden Oakleaves.</span>
+          </button>
+
+          <button id="btn-multiplayer" class="mode-card mode-coop">
+            <span class="mode-kicker">2-PLAYER LAN CO-OP</span>
+            <span class="mode-title">Multiplayer (Co-op)</span>
+            <span class="mode-desc">Host a room or join with a Room Code / LAN URL to play all 18 Ranger missions together.</span>
+          </button>
+        </div>
+
+        <div class="main-menu-footer">
+          <button id="btn-main-maps" class="secondary-btn">Select Map (4 Regions)</button>
+          <button id="btn-main-controls" class="secondary-btn">Controls &amp; Audio</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1b. Map Selection Screen (4 Playable Regions — Singleplayer & Multiplayer) -->
+    <div id="map-screen" class="screen-overlay hidden">
+      <div class="overlay-card map-select-card">
+        <div class="campaign-top">
+          <div>
+            <p id="map-screen-subtitle" class="subtitle">CHOOSE ENVIRONMENT · 4 PLAYABLE REGIONS</p>
+            <h1>Map Selection</h1>
+          </div>
+          <button id="map-back-btn" class="ghost-btn">← Back</button>
+        </div>
+
+        <div id="map-grid" class="map-grid"></div>
+
+        <div class="map-footer-bar">
+          <label class="map-override-check">
+            <input id="map-override-toggle" type="checkbox" />
+            <span>Play <strong>all</strong> missions on this selected map (uncheck to use each mission's story map)</span>
+          </label>
+          <button id="map-continue-btn" class="primary-btn">Continue with Map →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Multiplayer (Co-op) Host / Join Overlay -->
+    <div id="coop-screen" class="screen-overlay hidden">
+      <div class="overlay-card coop-card">
+        <div class="campaign-top">
+          <div>
+            <p class="subtitle">2-PLAYER LAN CO-OP · SHARED 6-MISSION CAMPAIGN</p>
+            <h1>Multiplayer Co-op</h1>
+          </div>
+          <button id="coop-back-btn" class="ghost-btn">← Main Menu</button>
+        </div>
+
+        <div class="coop-columns">
+          <!-- Host Panel -->
+          <div class="coop-panel">
+            <h3>Host a Room (Player 1)</h3>
+            <p class="panel-note">Create a Co-op room and share your LAN link or Room Code with Player 2 on the same Wi-Fi.</p>
+            <div class="room-code-box">
+              <span class="rc-label">ROOM CODE</span>
+              <span id="host-room-code" class="rc-value">OAK4</span>
+            </div>
+            <div class="share-row">
+              <input id="host-share-url" type="text" readonly value="" />
+              <button id="copy-share-btn" class="ghost-btn">Copy</button>
+            </div>
+            <div id="host-roster" class="roster-box">
+              <div class="roster-item ready">● Player 1: You (Will — Host)</div>
+              <div id="roster-p2" class="roster-item waiting">○ Player 2: Not connected yet</div>
+            </div>
+            <div class="coop-map-row">
+              <span id="coop-selected-map" class="coop-map-label">Map: Story Default (4 Regions)</span>
+              <button id="coop-choose-map-btn" class="ghost-btn" type="button">Select Map</button>
+            </div>
+            <div class="panel-actions">
+              <button id="host-create-btn" class="primary-btn">Host Room</button>
+              <button id="host-deploy-btn" class="primary-btn hidden">Choose Mission →</button>
+            </div>
+          </div>
+
+          <!-- Join Panel -->
+          <div class="coop-panel">
+            <h3>Join a Room (Player 2)</h3>
+            <p class="panel-note">Enter the Host’s LAN Network URL (or leave default if opened via their link) and 4-character Room Code.</p>
+            <label class="field-label" for="join-host-input">Host Network URL</label>
+            <input id="join-host-input" class="text-input" type="text" placeholder="http://192.168.0.104:8080" />
+
+            <label class="field-label" for="join-code-input">Room Code</label>
+            <input id="join-code-input" class="text-input code-input" type="text" maxlength="8" placeholder="e.g. OAK4" />
+
+            <div class="panel-actions">
+              <button id="join-room-btn" class="primary-btn">Join Room</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="coop-status" class="coop-status hidden"></div>
+      </div>
+    </div>
+
+    <!-- 3. 12-Mission Log & Replay Overlay (Shared by Singleplayer & Co-op Host) -->
+    <div id="overlay-screen" class="screen-overlay hidden">
+      <div class="overlay-card campaign-card">
+        <div class="campaign-top">
+          <div class="emblem">
+            <svg viewBox="0 0 64 64" width="42" height="42">
+              <path d="M32 6 L46 28 L38 28 L49 46 L35 46 L35 58 L29 58 L29 46 L15 46 L26 28 L18 28 Z" fill="#89b07e" opacity="0.92" />
+              <circle cx="32" cy="32" r="29" fill="none" stroke="#c8b88a" stroke-width="1.6" stroke-dasharray="4 3" />
+            </svg>
+          </div>
+          <div>
+            <p id="campaign-mode-subtitle" class="subtitle">RANGER MISSION LOG · 18 FIELD MISSIONS</p>
+            <h1>Ranger Mission Log</h1>
+          </div>
+          <div class="top-right-btns">
+            <span id="oakleaf-summary" class="oakleaf-counter" title="Golden Oakleaves earned from Optional Bonus Objectives">✦ 0/18 Oakleaves</span>
+            <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (4)</button>
+            <button id="unlock-all-btn" class="ghost-btn" title="Unlock all 18 missions immediately">Unlock All</button>
+            <button id="campaign-main-menu-btn" class="ghost-btn">← Main Menu</button>
+          </div>
+        </div>
+
+        <div id="mission-grid"></div>
+
+        <div id="mission-briefing">
+          <div class="brief-head">
+            <span id="brief-code" class="brief-pill">MISSION 1 · TRACKING &amp; STEALTH</span>
+            <h2 id="brief-title">The Vanishing Scout</h2>
+            <span id="brief-oakleaf-status" class="oakleaf-pill">✦ Bonus: Never reach 100% visibility</span>
+          </div>
+          <p id="brief-halt" class="halt-quote"></p>
+          <p id="brief-desc" class="story"></p>
+        </div>
+
+        <div class="overlay-actions">
+          <button id="start-btn" class="primary-btn">Deploy on Mission 1</button>
+        </div>
+        <p class="tip">Replay any unlocked mission anytime · Progress &amp; Golden Oakleaves save automatically</p>
+      </div>
+    </div>
+
+    <!-- 3b. Halt's Pre-Mission Briefing Card -->
+    <div id="halt-briefing-screen" class="screen-overlay hidden">
+      <div class="overlay-card halt-card">
+        <div class="halt-crest">
+          <svg viewBox="0 0 48 48" width="44" height="44">
+            <path
+              d="M24 4 C29 10, 35 12, 34 19 C38 22, 37 29, 31 31 C33 35, 29 39, 25 38 L25 44 L23 44 L23 38 C19 39, 15 35, 17 31 C11 29, 10 22, 14 19 C13 12, 19 10, 24 4 Z"
+              fill="#e2c268"
+              stroke="#8d6f2a"
+              stroke-width="1.4"
+            />
+          </svg>
+        </div>
+        <p id="halt-kicker" class="subtitle">HALT — RANGER COMMANDANT · BRIEFING</p>
+        <h1 id="halt-title">Mission 1: The Vanishing Scout</h1>
+        <p id="halt-speech" class="halt-speech"></p>
+        <div id="halt-bonus-box" class="halt-bonus-box"></div>
+        <div class="end-actions">
+          <button id="halt-begin-btn" class="primary-btn">Begin Mission</button>
+          <button id="halt-back-btn" class="secondary-btn">Back to Mission Log</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Pause Menu Overlay -->
+    <div id="pause-screen" class="screen-overlay hidden">
+      <div class="overlay-card pause-card">
+        <p id="pause-mode-kicker" class="subtitle">GAME PAUSED · SINGLEPLAYER</p>
+        <h1 id="pause-mission-title">The Vanishing Scout</h1>
+        <p class="story">Take a breath beneath the pines, switch missions, or return to the Main Menu to change between Singleplayer and Co-op.</p>
+        <div class="pause-actions">
+          <button id="pause-resume-btn" class="primary-btn">Resume Mission</button>
+          <button id="pause-controls-btn" class="secondary-btn">Controls &amp; Audio</button>
+          <button id="pause-restart-btn" class="secondary-btn">Restart Mission</button>
+          <button id="pause-missions-btn" class="secondary-btn">Campaign Map</button>
+          <button id="pause-main-menu-btn" class="secondary-btn danger-btn">Return to Main Menu</button>
+          <button id="pause-skip-btn" class="debug-skip-btn" title="Singleplayer failsafe: complete current mission &amp; unlock next (Hotkey: F9)">Skip / Complete Mission (F9)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4b. Controls & Audio Settings Overlay -->
+    <div id="controls-screen" class="screen-overlay hidden">
+      <div class="overlay-card controls-card">
+        <div class="campaign-top">
+          <div>
+            <p class="subtitle">RANGER FIELD SETTINGS</p>
+            <h1>Controls &amp; Audio</h1>
+          </div>
+          <button id="controls-close-btn" class="ghost-btn">← Back</button>
+        </div>
+
+        <div class="settings-tabs">
+          <button id="tab-btn-controls" class="tab-btn active" type="button">Keybindings</button>
+          <button id="tab-btn-audio" class="tab-btn" type="button">Audio / Sound</button>
+        </div>
+
+        <!-- Tab 1: Grouped Rebindable Keybindings -->
+        <div id="tab-panel-controls" class="tab-panel">
+          <div class="keybind-toolbar">
+            <span class="audio-sub">Click any key button to rebind · Press Esc to cancel · Saved automatically</span>
+            <button id="btn-controls-reset" class="ghost-btn" type="button">Reset to Defaults</button>
+          </div>
+          <div id="keybind-warning" class="keybind-warning hidden"></div>
+          <div id="keybind-groups" class="keybind-groups"></div>
+        </div>
+
+        <!-- Tab 2: Audio / Sound Mixer -->
+        <div id="tab-panel-audio" class="tab-panel hidden">
+          <div class="audio-mute-row">
+            <div>
+              <strong>Audio Output</strong>
+              <span class="audio-sub">Applies immediately across Singleplayer &amp; Co-op and saves automatically</span>
+            </div>
+            <label class="mute-toggle">
+              <input id="audio-mute-toggle" type="checkbox" />
+              <span id="audio-mute-label">Sound On</span>
+            </label>
+          </div>
+
+          <div class="audio-sliders">
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="slider-master">Master Volume</label>
+                <span id="val-master" class="slider-val">80%</span>
+              </div>
+              <input id="slider-master" type="range" min="0" max="100" value="80" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="slider-sfx">SFX <small>(Bow draw &amp; release, knives, footsteps, horse)</small></label>
+                <span id="val-sfx" class="slider-val">85%</span>
+              </div>
+              <input id="slider-sfx" type="range" min="0" max="100" value="85" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="slider-ambient">Ambient / Forest <small>(Wind &amp; pine atmosphere)</small></label>
+                <span id="val-ambient" class="slider-val">70%</span>
+              </div>
+              <input id="slider-ambient" type="range" min="0" max="100" value="70" />
+            </div>
+
+            <div class="slider-row">
+              <div class="slider-head">
+                <label for="slider-ui">UI / Alerts <small>(Ranger Sense, guard alerts, pickups)</small></label>
+                <span id="val-ui" class="slider-val">85%</span>
+              </div>
+              <input id="slider-ui" type="range" min="0" max="100" value="85" />
+            </div>
+          </div>
+
+          <div class="audio-test-row">
+            <button id="btn-test-sfx" class="secondary-btn" type="button">Test SFX (Bow)</button>
+            <button id="btn-test-ui" class="secondary-btn" type="button">Test Alert</button>
+            <button id="btn-audio-reset" class="ghost-btn" type="button">Reset Defaults</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Mission Complete / Failed Banner Overlay -->
+    <div id="end-screen" class="screen-overlay hidden">
+      <div class="overlay-card">
+        <p id="end-kicker" class="subtitle">MISSION COMPLETE</p>
+        <h1 id="end-title">The Vanishing Scout</h1>
+        <div id="oakleaf-award" class="oakleaf-award hidden"></div>
+        <div id="unlock-banner" class="unlock-banner hidden"></div>
+        <p id="end-desc" class="story"></p>
+        <div id="end-stats" class="stats-row"></div>
+        <div class="end-actions">
+          <button id="next-mission-btn" class="primary-btn hidden">Next Mission →</button>
+          <button id="restart-btn" class="secondary-btn">Replay Mission</button>
+          <button id="campaign-btn" class="secondary-btn">Campaign Map</button>
+          <button id="end-main-menu-btn" class="secondary-btn">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
