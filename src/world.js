@@ -49,7 +49,7 @@ export const MAP_CATALOG = [
     subtitle: 'Dense Pines & Mossy Ruins',
     description:
       'Misty Araluen woodlands with thick pine brush, mossy stone arches, dirt trails, a raided border hamlet, and hidden bandit clearings.',
-    recommendedMissions: [1, 2, 3, 16],
+    recommendedMissions: [1, 2, 3, 16, 19, 23, 27],
     accent: '#82c87e'
   },
   {
@@ -58,7 +58,7 @@ export const MAP_CATALOG = [
     subtitle: 'Stone Fortress & Courtyards',
     description:
       'High stone curtain walls, torch-lit inner courtyards, raised wooden walkways, and corner lookout towers. Blend your cloak into dark stone alcoves.',
-    recommendedMissions: [5, 11, 12, 14, 18],
+    recommendedMissions: [5, 11, 12, 14, 18, 20, 24, 28],
     accent: '#b4bcc8'
   },
   {
@@ -67,7 +67,7 @@ export const MAP_CATALOG = [
     subtitle: 'Rocky Canyon & Ancient Ruins',
     description:
       'Steep canyon cliff corridors, broken stone arches, boulder ledges, and thick morning valley fog with narrow ambush choke points.',
-    recommendedMissions: [6, 7, 10, 15],
+    recommendedMissions: [6, 7, 10, 15, 21, 25],
     accent: '#d4b582'
   },
   {
@@ -76,7 +76,7 @@ export const MAP_CATALOG = [
     subtitle: 'Snowy Outpost & Fjord Docks',
     description:
       'Frosted snow-covered pines, timber coastal docks, an icy fjord watchtower, and crisp footprints pressed naturally into fresh snow.',
-    recommendedMissions: [4, 8, 9, 13, 17],
+    recommendedMissions: [4, 8, 9, 13, 17, 22, 26],
     accent: '#9ad8f0'
   }
 ];
@@ -207,9 +207,13 @@ export class ForestWorld {
     this.missionTraps = [];
     this.missionShootTargets = [];
     this.missionCampfires = [];
+    this.missionArrowRefills = [];
     this.warningBeacon = null;
     this.lookoutBridge = null;
     this.burningBridge = null;
+    this.rockslideState = null;
+    this.floatingCrates = [];
+    this.smokePuffs = [];
 
     this._setupLighting();
     this._buildAmbientParticles();
@@ -1363,6 +1367,12 @@ export class ForestWorld {
     }
     this.missionCampfires = [];
 
+    for (const ref of this.missionArrowRefills) {
+      const idx = this.arrowRefills.indexOf(ref);
+      if (idx >= 0) this.arrowRefills.splice(idx, 1);
+    }
+    this.missionArrowRefills = [];
+
     for (const cf of this.campfires) {
       cf.extinguished = false;
       cf.flame.visible = true;
@@ -1374,6 +1384,9 @@ export class ForestWorld {
     this.warningBeacon = null;
     this.lookoutBridge = null;
     this.burningBridge = null;
+    this.rockslideState = null;
+    this.floatingCrates = [];
+    this.smokePuffs = [];
     this.fogBoost = 0;
     this.windBoost = 0;
     this.weather = 'clear';
@@ -1990,6 +2003,490 @@ export class ForestWorld {
     return { gatePos: new THREE.Vector3(safe.x, y, safe.z) };
   }
 
+  addMissionArrowRefill(rx, rz) {
+    const safe = this.findSafeSpawn(rx, rz, 1.2);
+    const y = getTerrainHeight(safe.x, safe.z);
+    const g = new THREE.Group();
+    g.position.set(safe.x, y, safe.z);
+
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.75), flatMat(0x6d4f2e));
+    crate.position.y = 0.32;
+    crate.castShadow = true;
+    g.add(crate);
+
+    for (let i = -2; i <= 2; i++) {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.75, 4), flatMat(0xa9c99b));
+      shaft.position.set(i * 0.1, 0.8, 0);
+      shaft.rotation.z = i * 0.09;
+      g.add(shaft);
+    }
+
+    this.missionGroup.add(g);
+    const entry = { group: g, pos: new THREE.Vector3(safe.x, y, safe.z), used: false };
+    this.arrowRefills.push(entry);
+    this.missionArrowRefills.push(entry);
+    return entry;
+  }
+
+  /** Spawns a short-lived mist/smoke burst (e.g. when extinguishing a wall lantern or triggering a rockslide). */
+  spawnSmokePuff(worldPos, colorHex = 0xc8d8e6, scale = 2.2) {
+    const mat = new THREE.SpriteMaterial({
+      map: this.textures.glow,
+      color: colorHex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.copy(worldPos);
+    sprite.scale.set(scale, scale, 1);
+    this.missionGroup.add(sprite);
+    this.smokePuffs.push({ sprite, mat, age: 0, maxAge: 1.1, baseScale: scale });
+  }
+
+  /** Mission 19: 4 Bandit Tripwires / Snares along the supply path (disarmable via [G] or ranged shot). */
+  spawnTripwireSnares(coords, onDisarm) {
+    const snares = [];
+    const stakeMat = flatMat(0x5b4128);
+    const wireMat = new THREE.MeshStandardMaterial({
+      color: 0xd8c99a,
+      emissive: 0x62f2d2,
+      emissiveIntensity: 0.25,
+      roughness: 0.7
+    });
+    const ironMat = flatMat(0x889098, { metalness: 0.55, roughness: 0.4 });
+
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 1.8);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+      g.rotation.y = 0.75 + idx * 0.2;
+
+      const stakeL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.95, 5), stakeMat);
+      stakeL.position.set(-1.35, 0.42, 0);
+      const stakeR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.95, 5), stakeMat);
+      stakeR.position.set(1.35, 0.42, 0);
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.7, 5), wireMat.clone());
+      wire.rotation.z = Math.PI / 2;
+      wire.position.set(0, 0.32, 0);
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.07, 5, 8), ironMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.set(0, 0.1, 0);
+
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glow,
+          color: 0x7ef5dc,
+          transparent: true,
+          opacity: 0.45,
+          depthWrite: false
+        })
+      );
+      glow.position.set(0, 0.95, 0);
+      glow.scale.set(1.9, 1.9, 1);
+
+      g.add(stakeL, stakeR, wire, coil, glow);
+      this.missionGroup.add(g);
+
+      const id = `snare_${idx + 1}`;
+      const pos = new THREE.Vector3(safe.x, y, safe.z);
+      const entry = {
+        id,
+        label: `Tripwire Snare ${idx + 1}`,
+        pos,
+        group: g,
+        wire,
+        glow,
+        disarmed: false,
+        tripped: false,
+        disarm: (method = 'interact') => {
+          if (entry.disarmed) return false;
+          entry.disarmed = true;
+          if (method === 'tripped') entry.tripped = true;
+          wire.visible = false;
+          glow.visible = false;
+          stakeL.rotation.z = 0.7;
+          stakeR.rotation.z = -0.7;
+          this.spawnSmokePuff(new THREE.Vector3(safe.x, y + 0.6, safe.z), method === 'tripped' ? 0xff8a6b : 0x7ef5dc, 1.8);
+          if (onDisarm) onDisarm(entry, method);
+          return true;
+        }
+      };
+      snares.push(entry);
+
+      // Allow safely disarming a snare by shooting its anchor stake from range!
+      this.missionShootTargets.push({
+        id,
+        pos: new THREE.Vector3(safe.x, y + 0.55, safe.z),
+        radius: 1.3,
+        hit: false,
+        onHit: () => {
+          entry.disarm('ranged');
+        }
+      });
+    });
+
+    return snares;
+  }
+
+  /** Mission 20: 5 Enemy Wall Lanterns (extinguishable with water/smoke arrows OR stealth [G] interaction). */
+  spawnWallLanterns(coords, onExtinguish) {
+    const lanterns = [];
+    const postMat = flatMat(0x3a3e44);
+    const cageMat = flatMat(0x282b30, { metalness: 0.4, roughness: 0.55 });
+
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 1.8);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 2.75, 6), postMat);
+      post.position.y = 1.38;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.12), postMat);
+      arm.position.set(0.32, 2.65, 0);
+      const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.5, 6), cageMat);
+      cage.position.set(0.62, 2.32, 0);
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.2, 0.42, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffb347 })
+      );
+      flame.position.set(0.62, 2.34, 0);
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glow,
+          color: 0xffc864,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false
+        })
+      );
+      glow.position.set(0.62, 2.4, 0);
+      glow.scale.set(2.1, 2.1, 1);
+      const light = new THREE.PointLight(0xffa642, 2.5, 19, 1.5);
+      light.position.set(0.62, 2.45, 0);
+
+      g.add(post, arm, cage, flame, glow, light);
+      this.missionGroup.add(g);
+
+      const cf = { group: g, flame, light, baseIntensity: 2.5, x: safe.x, y, z: safe.z, extinguished: false };
+      this.campfires.push(cf);
+      this.missionCampfires.push(cf);
+
+      const id = `wall_lantern_${idx + 1}`;
+      const pos = new THREE.Vector3(safe.x, y, safe.z);
+      const entry = {
+        id,
+        label: `Rampart Lantern ${idx + 1}`,
+        pos,
+        campfire: cf,
+        flame,
+        glow,
+        light,
+        extinguished: false,
+        extinguish: (byArrow = false) => {
+          if (entry.extinguished) return false;
+          entry.extinguished = true;
+          this.extinguishFire(cf);
+          glow.visible = false;
+          this.spawnSmokePuff(new THREE.Vector3(safe.x + 0.62, y + 2.35, safe.z), byArrow ? 0x8cd4f5 : 0xb8c8d4, 2.6);
+          if (onExtinguish) onExtinguish(entry, byArrow);
+          return true;
+        }
+      };
+      lanterns.push(entry);
+
+      this.missionShootTargets.push({
+        id,
+        pos: new THREE.Vector3(safe.x + 0.62, y + 2.35, safe.z),
+        radius: 1.4,
+        hit: false,
+        onHit: () => {
+          entry.extinguish(true);
+        }
+      });
+    });
+
+    return lanterns;
+  }
+
+  /** Mission 21: Controlled Rockslide Anchor overlooking Wargal Pass choke point. */
+  spawnRockslideTrigger(rx, rz, onTrigger) {
+    const safe = this.findSafeSpawn(rx, rz, 2.2);
+    const y = getTerrainHeight(safe.x, safe.z);
+    const g = new THREE.Group();
+    g.position.set(safe.x, y, safe.z);
+
+    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.94, flatShading: true });
+    const braceMat = new THREE.MeshStandardMaterial({ color: 0xe3b856, emissive: 0xd98e26, emissiveIntensity: 0.65 });
+
+    const bouldersGroup = new THREE.Group();
+    const boulderOffsets = [
+      [0, 3.6, 0, 1.35],
+      [-1.4, 3.2, 0.7, 1.1],
+      [1.3, 3.4, -0.6, 1.15],
+      [0.3, 4.7, 0.3, 1.0],
+      [-0.8, 4.4, -0.8, 0.95]
+    ];
+    for (const [bx, by, bz, br] of boulderOffsets) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 0), rockMat);
+      m.position.set(bx, by, bz);
+      m.castShadow = true;
+      bouldersGroup.add(m);
+    }
+
+    const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.4, 6), braceMat);
+    brace.position.set(0, 1.65, 1.1);
+    brace.rotation.x = 0.35;
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.textures.glow,
+        color: 0xffcc5c,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false
+      })
+    );
+    glow.position.set(0, 2.2, 1.1);
+    glow.scale.set(2.4, 2.4, 1);
+
+    g.add(bouldersGroup, brace, glow);
+    this.missionGroup.add(g);
+
+    const state = {
+      id: 'rockslide_brace',
+      pos: new THREE.Vector3(safe.x, y, safe.z),
+      bouldersGroup,
+      brace,
+      glow,
+      triggered: false,
+      dropAnim: 0,
+      trigger: (byArrow = false) => {
+        if (state.triggered) return false;
+        state.triggered = true;
+        brace.visible = false;
+        glow.visible = false;
+        this.spawnSmokePuff(new THREE.Vector3(safe.x, y + 1.8, safe.z), 0xd8ccb4, 4.8);
+        if (onTrigger) onTrigger(byArrow);
+        return true;
+      }
+    };
+    this.rockslideState = state;
+
+    this.missionShootTargets.push({
+      id: 'rockslide_brace',
+      pos: new THREE.Vector3(safe.x, y + 2.2, safe.z + 1.0),
+      radius: 1.8,
+      hit: false,
+      onHit: () => {
+        state.trigger(true);
+      }
+    });
+
+    return state;
+  }
+
+  /** Mission 22: 3 Floating Shore Supply Crates safely inside walkable Skandian shoreline bounds. */
+  spawnShoreSupplyCrates(coords, onRecover) {
+    const crates = [];
+    const woodMat = flatMat(0x755230);
+    const bandMat = flatMat(0xd6b050, { metalness: 0.45, roughness: 0.4 });
+
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 1.6);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y + 0.18, safe.z);
+
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.95, 1.05), woodMat);
+      box.position.y = 0.48;
+      box.castShadow = true;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.14, 1.12), bandMat);
+      band.position.y = 0.55;
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glow,
+          color: 0x7ef2e0,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false
+        })
+      );
+      glow.position.y = 1.65;
+      glow.scale.set(2.1, 2.1, 1);
+
+      g.add(box, band, glow);
+      this.missionGroup.add(g);
+
+      const entry = {
+        id: `shore_crate_${idx + 1}`,
+        label: `Supply Crate ${idx + 1}`,
+        pos: new THREE.Vector3(safe.x, y, safe.z),
+        baseY: y + 0.18,
+        phase: idx * 1.9,
+        group: g,
+        recovered: false,
+        recover: () => {
+          if (entry.recovered) return false;
+          entry.recovered = true;
+          g.visible = false;
+          if (onRecover) onRecover(entry);
+          return true;
+        }
+      };
+      crates.push(entry);
+      this.floatingCrates.push(entry);
+    });
+    return crates;
+  }
+
+  /** Mission 23: Tug Ride Checkpoints along the Redmont Forest trail. */
+  spawnRideCheckpoints(coords) {
+    const checkpoints = [];
+    const postMat = flatMat(0x5e4328);
+    const flagMat = flatMat(0x3a6e47);
+
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 2.0);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+      g.rotation.y = 0.78;
+
+      for (const sx of [-2.4, 2.4]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 3.6, 5), postMat);
+        post.position.set(sx, 1.8, 0);
+        const pennant = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 0.08), flagMat);
+        pennant.position.set(sx + (sx < 0 ? 0.42 : -0.42), 3.25, 0);
+        g.add(post, pennant);
+      }
+
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glow,
+          color: 0xf7d877,
+          transparent: true,
+          opacity: idx === 0 ? 0.85 : 0.35,
+          depthWrite: false
+        })
+      );
+      glow.position.set(0, 2.6, 0);
+      glow.scale.set(2.8, 2.8, 1);
+      g.add(glow);
+      this.missionGroup.add(g);
+
+      checkpoints.push({
+        id: `ride_cp_${idx + 1}`,
+        label: `Trail Checkpoint ${idx + 1}`,
+        pos: new THREE.Vector3(safe.x, y, safe.z),
+        group: g,
+        glow,
+        cleared: false
+      });
+    });
+
+    return checkpoints;
+  }
+
+  /** Mission 24: 2 Stolen Royal Charters in Castle Redmont's lower archive. */
+  spawnArchiveCharters(coords, onCollect) {
+    const charters = [];
+    const pedestalMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.9, flatShading: true });
+    const parchmentMat = flatMat(0xf0e4c2);
+    const sealMat = flatMat(0xc4362e);
+
+    coords.forEach(([rx, rz], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 1.8);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+
+      const lectern = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 0.85), pedestalMat);
+      lectern.position.y = 0.52;
+      const scroll = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.48), parchmentMat);
+      scroll.position.y = 1.1;
+      const seal = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), sealMat);
+      seal.position.set(0.14, 1.16, 0.08);
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.textures.glow,
+          color: 0xf7d877,
+          transparent: true,
+          opacity: 0.82,
+          depthWrite: false
+        })
+      );
+      glow.position.y = 1.75;
+      glow.scale.set(1.9, 1.9, 1);
+
+      g.add(lectern, scroll, seal, glow);
+      this.missionGroup.add(g);
+
+      const entry = {
+        id: `charter_${idx + 1}`,
+        label: `Stolen Charter ${idx + 1}`,
+        pos: new THREE.Vector3(safe.x, y, safe.z),
+        scroll,
+        seal,
+        glow,
+        collected: false,
+        collect: () => {
+          if (entry.collected) return false;
+          entry.collected = true;
+          scroll.visible = false;
+          seal.visible = false;
+          glow.visible = false;
+          if (onCollect) onCollect(entry);
+          return true;
+        }
+      };
+      charters.push(entry);
+    });
+    return charters;
+  }
+
+  /** Mission 26: 2 Dockside Signal Points to hold through 2 raider waves. */
+  spawnDockSignalPoints(coords) {
+    const points = [];
+    const timber = flatMat(0x5b4128);
+    const iron = flatMat(0x3a3e42);
+
+    coords.forEach(([rx, rz, label], idx) => {
+      const safe = this.findSafeSpawn(rx, rz, 2.0);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 1.9, 6), timber);
+      stand.position.y = 0.95;
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.62, 0.52, 7), iron);
+      bowl.position.y = 2.05;
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.75, 1.7, 6),
+        new THREE.MeshBasicMaterial({ color: 0x5cd4ff })
+      );
+      flame.position.y = 2.95;
+      const light = new THREE.PointLight(0x6ad6ff, 2.8, 24, 1.5);
+      light.position.y = 3.2;
+
+      g.add(stand, bowl, flame, light);
+      this.missionGroup.add(g);
+
+      points.push({
+        id: `dock_signal_${idx + 1}`,
+        label: label || `Signal Point ${idx + 1}`,
+        pos: new THREE.Vector3(safe.x, y, safe.z),
+        flame,
+        light,
+        hp: 100
+      });
+    });
+
+    this.addMissionArrowRefill(12, -8);
+    return points;
+  }
+
   // --- Environment & Stealth Queries ---
   setRangerSense(active) {
     this.senseActive = active;
@@ -2071,11 +2568,11 @@ export class ForestWorld {
   }
 
   /**
-   * Finds a guaranteed collision-free spawn coordinate inside the active map bounds
-   * so players, Tug, and wave enemies NEVER spawn stuck inside walls, rocks, or fences.
+   * Finds a guaranteed collision-free, walkable spawn coordinate inside the active map bounds
+   * so players, Tug, couriers, mission props, and enemies NEVER spawn inside walls, water traps, or off-map.
    */
   findSafeSpawn(x, z, entityRadius = 0.65) {
-    const maxR = this.mapId === 'castle' ? 68 : 74;
+    const maxR = this.mapId === 'castle' ? 66 : 72;
     let cx = Number.isFinite(x) ? x : 0;
     let cz = Number.isFinite(z) ? z : 0;
 
@@ -2086,27 +2583,41 @@ export class ForestWorld {
       cz = (cz / d0) * maxR;
     }
 
+    // Keep out of Skandian deep fjord ocean water (x - z > 60)
+    if (this.mapId === 'skandia' && cx - cz > 60) {
+      const excess = (cx - cz - 58) * 0.5;
+      cx -= excess;
+      cz += excess;
+    }
+
     const isFree = (tx, tz) => {
+      if (!Number.isFinite(tx) || !Number.isFinite(tz)) return false;
       if (Math.hypot(tx, tz) > maxR) return false;
+      if (this.mapId === 'skandia' && tx - tz > 60) return false;
       for (const c of this.colliders) {
-        if (Math.hypot(tx - c.x, tz - c.z) < entityRadius + c.r + 0.35) return false;
+        if (Math.hypot(tx - c.x, tz - c.z) < entityRadius + c.r + 0.4) return false;
+      }
+      for (const log of this.jumpLogs) {
+        if (Math.hypot(tx - log.x, tz - log.z) < entityRadius + log.halfLen * 0.55) return false;
       }
       return true;
     };
 
     if (isFree(cx, cz)) return { x: cx, z: cz };
 
-    // Bounded spiral search (at most 16 probes -> guaranteed O(1) termination!)
-    for (let ring = 1; ring <= 4; ring++) {
-      const stepR = ring * 2.2;
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + ring * 0.4;
+    // Bounded spiral search (up to 64 probes -> guaranteed O(1) termination!)
+    for (let ring = 1; ring <= 8; ring++) {
+      const stepR = ring * 2.1;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + ring * 0.35;
         const nx = cx + Math.cos(a) * stepR;
         const nz = cz + Math.sin(a) * stepR;
         if (isFree(nx, nz)) return { x: nx, z: nz };
       }
     }
-    return { x: cx, z: cz };
+
+    // Safe central fallback inside guaranteed walkable clearing
+    return isFree(0, 0) ? { x: 0, z: 0 } : { x: LANDMARKS.ruins.x, z: LANDMARKS.ruins.z };
   }
 
   resolveCollisions(pos, radius, entityY, canClearLogs = false) {
@@ -2119,6 +2630,11 @@ export class ForestWorld {
     if (dist > maxR) {
       pos.x = (pos.x / dist) * maxR;
       pos.z = (pos.z / dist) * maxR;
+    }
+    if (this.mapId === 'skandia' && pos.x - pos.z > 64) {
+      const excess = (pos.x - pos.z - 64) * 0.5;
+      pos.x -= excess;
+      pos.z += excess;
     }
 
     for (const c of this.colliders) {
@@ -2295,6 +2811,36 @@ export class ForestWorld {
       const f = 0.9 + Math.sin(elapsed * 16) * 0.15;
       this.warningBeacon.flame.scale.set(f, 0.9 + f * 0.3, f);
       this.warningBeacon.light.intensity = 4.2 * f;
+    }
+
+    if (this.rockslideState && this.rockslideState.triggered && this.rockslideState.dropAnim < 1) {
+      this.rockslideState.dropAnim = Math.min(1, this.rockslideState.dropAnim + dt * 2.6);
+      const a = this.rockslideState.dropAnim;
+      this.rockslideState.bouldersGroup.position.y = -a * 2.85;
+      this.rockslideState.bouldersGroup.position.z = a * 2.1;
+      this.rockslideState.bouldersGroup.rotation.x = a * 0.55;
+    }
+
+    for (const c of this.floatingCrates) {
+      if (c.recovered) continue;
+      c.group.position.y = c.baseY + Math.sin(elapsed * 2.6 + c.phase) * 0.14;
+      c.group.rotation.z = Math.sin(elapsed * 1.7 + c.phase) * 0.08;
+    }
+
+    for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
+      const sp = this.smokePuffs[i];
+      sp.age += dt;
+      const t = sp.age / sp.maxAge;
+      if (t >= 1) {
+        if (sp.sprite.parent) sp.sprite.parent.remove(sp.sprite);
+        sp.mat.dispose();
+        this.smokePuffs.splice(i, 1);
+      } else {
+        sp.sprite.position.y += dt * 1.4;
+        const sc = sp.baseScale * (1 + t * 1.35);
+        sp.sprite.scale.set(sc, sc, 1);
+        sp.mat.opacity = (1 - t) * 0.82;
+      }
     }
 
     const targetSense = this.senseActive ? 1 : 0;

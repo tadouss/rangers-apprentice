@@ -106,7 +106,14 @@ export class BanditManager {
   getAliveBandits(filterFn = null) {
     const out = [];
     for (const b of this.bandits) {
-      if (b.alive && (b.hp <= 0 || !Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || b.pos.y < -15)) {
+      if (
+        b.alive &&
+        (b.hp <= 0 ||
+          !Number.isFinite(b.pos.x) ||
+          !Number.isFinite(b.pos.z) ||
+          b.pos.y < -15 ||
+          Math.hypot(b.pos.x, b.pos.z) > 85)
+      ) {
         b.alive = false;
         b.hp = 0;
         b.state = 'DEAD';
@@ -272,11 +279,17 @@ export class BanditManager {
    */
   serializeSnapshot() {
     return this.bandits.map((b) => ({
+      name: b.name,
+      isArcher: b.isArcher,
+      isFlanker: b.isFlanker,
+      isBoss: b.isBoss,
+      isMounted: b.isMounted,
       x: +b.pos.x.toFixed(2),
       y: +b.pos.y.toFixed(2),
       z: +b.pos.z.toFixed(2),
       yaw: +b.yaw.toFixed(2),
       hp: Math.round(b.hp),
+      maxHp: Math.round(b.maxHp),
       alive: b.alive,
       state: b.state,
       aw: +b.awareness.toFixed(2)
@@ -285,9 +298,28 @@ export class BanditManager {
 
   /**
    * Applies authoritative Host bandit snapshot on the Co-op Guest client.
+   * Rebuilds guest squad automatically when Host transitions waves/phases!
    */
   applyNetworkSnapshot(list, dt, elapsed) {
     if (!Array.isArray(list)) return;
+    const needsRebuild =
+      list.length !== this.bandits.length ||
+      list.some((s, i) => !this.bandits[i] || Boolean(s.isBoss) !== Boolean(this.bandits[i].isBoss) || s.name !== this.bandits[i].name);
+    if (needsRebuild) {
+      this.spawnSquad(
+        list.map((s) => ({
+          name: s.name || 'Bandit',
+          isArcher: Boolean(s.isArcher),
+          isFlanker: Boolean(s.isFlanker),
+          isBoss: Boolean(s.isBoss),
+          isMounted: Boolean(s.isMounted),
+          hp: s.maxHp || s.hp || 80,
+          x: s.x,
+          z: s.z,
+          yaw: s.yaw || 0
+        }))
+      );
+    }
     for (let i = 0; i < Math.min(list.length, this.bandits.length); i++) {
       const s = list[i];
       const b = this.bandits[i];
@@ -631,19 +663,18 @@ export class BanditManager {
         }
         b.model.setStatusIcon('alerted', 1);
       } else if (
-        b.state === 'ALERT' &&
         beacon &&
         !beacon.lit &&
         !beacon.sabotaged &&
-        b.tag === 'beacon_runner'
+        ((b.state === 'ALERT' && b.tag === 'beacon_runner') || b.tag === 'saboteur')
       ) {
         const toBeacon = new THREE.Vector3(beacon.pos.x - b.pos.x, 0, beacon.pos.z - b.pos.z);
         if (toBeacon.length() > 2.2) {
           this._turnToward(b, Math.atan2(toBeacon.x, toBeacon.z), dt * 7);
-          moveSpeed = 5.4;
+          moveSpeed = b.tag === 'saboteur' ? 3.55 : 5.4;
         } else {
           b.beaconLightTimer += dt;
-          if (b.beaconLightTimer > 2.2) {
+          if (b.beaconLightTimer > (b.tag === 'saboteur' ? 6.0 : 2.2)) {
             beacon.lit = true;
             beacon.flame.visible = true;
           }
@@ -777,7 +808,7 @@ export class BanditManager {
           b.hp -= 25 * dt;
         }
       }
-      if (!Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || b.pos.y < -15 || b.hp <= 0) {
+      if (!Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || b.pos.y < -15 || Math.hypot(b.pos.x, b.pos.z) > 85 || b.hp <= 0) {
         b.alive = false;
         b.hp = 0;
         b.state = 'DEAD';

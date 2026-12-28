@@ -732,7 +732,7 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
       nextMissionBtn.classList.toggle('hidden', !canControl);
       selectedMissionIndex = nextIdx;
     } else {
-      unlockBanner.textContent = '18-MISSION CAMPAIGN COMPLETE — ALL OF REDMONT & SKANDIA SECURED!';
+      unlockBanner.textContent = '28-MISSION CAMPAIGN COMPLETE — CROWN OF REDMONT & ALL OF ARALUEN SECURED!';
       unlockBanner.classList.remove('hidden');
       nextMissionBtn.classList.add('hidden');
     }
@@ -858,19 +858,32 @@ const coop = new CoopManager(scene, textures, {
               pos: new THREE.Vector3(msg.mission.waypoint.x, msg.mission.waypoint.y, msg.mission.waypoint.z),
               label: msg.mission.waypoint.label
             }
-          : null
+          : null,
+        remainingTargets: Array.isArray(msg.mission.remainingTargets)
+          ? msg.mission.remainingTargets.map((t) => ({
+              pos: new THREE.Vector3(t.x, t.y, t.z),
+              label: t.label
+            }))
+          : []
       };
       if (Array.isArray(msg.mission.dousedFires)) {
         for (const idx of msg.mission.dousedFires) {
           if (world.campfires[idx]) world.extinguishFire(world.campfires[idx]);
         }
       }
-      if (msg.mission.villager && campaign.villager) {
-        campaign.villager.freed = msg.mission.villager.freed;
-        campaign.villager.model.setBound(!msg.mission.villager.freed);
-        campaign.villager.pos.set(msg.mission.villager.x, msg.mission.villager.y, msg.mission.villager.z);
-        campaign.villager.model.root.position.copy(campaign.villager.pos);
-        if (campaign.extractionMarker) campaign.extractionMarker.visible = msg.mission.villager.freed;
+      if (msg.mission.villager) {
+        if (!campaign.villager) {
+          campaign.ensureGuestVillager(msg.mission.villager);
+        }
+        if (campaign.villager) {
+          campaign.villager.freed = msg.mission.villager.freed;
+          campaign.villager.model.setBound(!msg.mission.villager.freed);
+          campaign.villager.pos.set(msg.mission.villager.x, msg.mission.villager.y, msg.mission.villager.z);
+          campaign.villager.model.root.position.copy(campaign.villager.pos);
+          if (campaign.extractionMarker) campaign.extractionMarker.visible = msg.mission.villager.freed;
+        }
+      } else if (campaign.villager && campaign.activeMission && campaign.activeMission.id === 28) {
+        campaign.clearVillager();
       }
       if (msg.mission.bridgeDropped && world.lookoutBridge && !world.lookoutBridge.dropped) {
         world.lookoutBridge.dropped = true;
@@ -918,6 +931,45 @@ const coop = new CoopManager(scene, textures, {
         campaign.state.chartTable.chart.visible = false;
         campaign.state.chartTable.glow.visible = false;
         if (campaign.extractionMarker) campaign.extractionMarker.visible = true;
+      }
+      if (Array.isArray(msg.mission.disarmedSnares) && Array.isArray(campaign.state.snares)) {
+        for (const sid of msg.mission.disarmedSnares) {
+          const s = campaign.state.snares.find((x) => x.id === sid);
+          if (s && !s.disarmed) s.disarm('interact');
+        }
+      }
+      if (Array.isArray(msg.mission.extinguishedLanterns) && Array.isArray(campaign.state.wallLanterns)) {
+        for (const lid of msg.mission.extinguishedLanterns) {
+          const l = campaign.state.wallLanterns.find((x) => x.id === lid);
+          if (l && !l.extinguished) l.extinguish(false);
+        }
+      }
+      if (msg.mission.rockslideTriggered && world.rockslideState && !world.rockslideState.triggered) {
+        world.rockslideState.trigger(false);
+      }
+      if (Array.isArray(msg.mission.recoveredCrates) && Array.isArray(campaign.state.supplyCrates)) {
+        for (const cid of msg.mission.recoveredCrates) {
+          const c = campaign.state.supplyCrates.find((x) => x.id === cid);
+          if (c && !c.recovered) c.recover();
+        }
+      }
+      if (Array.isArray(msg.mission.clearedCheckpoints) && Array.isArray(campaign.state.checkpoints)) {
+        for (const cpid of msg.mission.clearedCheckpoints) {
+          const cp = campaign.state.checkpoints.find((x) => x.id === cpid);
+          if (cp && !cp.cleared) {
+            cp.cleared = true;
+            cp.glow.visible = false;
+          }
+        }
+      }
+      if (Array.isArray(msg.mission.collectedCharters) && Array.isArray(campaign.state.charters)) {
+        for (const chid of msg.mission.collectedCharters) {
+          const ch = campaign.state.charters.find((x) => x.id === chid);
+          if (ch && !ch.collected) ch.collect();
+        }
+      }
+      if (typeof msg.mission.extractionVisible === 'boolean' && campaign.extractionMarker) {
+        campaign.extractionMarker.visible = msg.mission.extractionVisible;
       }
     }
   },
@@ -1952,6 +2004,14 @@ function sendCoopTick(dt, stealthInfo, missionInfo) {
               label: missionInfo.waypoint.label
             }
           : null,
+        remainingTargets: Array.isArray(missionInfo.remainingTargets)
+          ? missionInfo.remainingTargets.slice(0, 2).map((t) => ({
+              x: +t.pos.x.toFixed(2),
+              y: +t.pos.y.toFixed(2),
+              z: +t.pos.z.toFixed(2),
+              label: t.label
+            }))
+          : [],
         dousedFires,
         villager: campaign.villager
           ? {
@@ -1985,7 +2045,24 @@ function sendCoopTick(dt, stealthInfo, missionInfo) {
               calmed: Boolean(campaign.runawayPony.calmed)
             }
           : null,
-        chartStolen: Boolean(campaign.state.chartStolen)
+        chartStolen: Boolean(campaign.state.chartStolen),
+        disarmedSnares: Array.isArray(campaign.state.snares)
+          ? campaign.state.snares.filter((s) => s.disarmed).map((s) => s.id)
+          : [],
+        extinguishedLanterns: Array.isArray(campaign.state.wallLanterns)
+          ? campaign.state.wallLanterns.filter((l) => l.extinguished).map((l) => l.id)
+          : [],
+        rockslideTriggered: Boolean(world.rockslideState && world.rockslideState.triggered),
+        recoveredCrates: Array.isArray(campaign.state.supplyCrates)
+          ? campaign.state.supplyCrates.filter((c) => c.recovered).map((c) => c.id)
+          : [],
+        clearedCheckpoints: Array.isArray(campaign.state.checkpoints)
+          ? campaign.state.checkpoints.filter((cp) => cp.cleared).map((cp) => cp.id)
+          : [],
+        collectedCharters: Array.isArray(campaign.state.charters)
+          ? campaign.state.charters.filter((ch) => ch.collected).map((ch) => ch.id)
+          : [],
+        extractionVisible: Boolean(campaign.extractionMarker && campaign.extractionMarker.visible)
       }
     });
   } else if (coop.isGuest()) {
@@ -2247,7 +2324,8 @@ function animate(now) {
           sense: controls.getLabel('rangerSense'),
           interact: controls.getLabel('interact')
         },
-        stealthInfo.visibilityPct
+        stealthInfo.visibilityPct,
+        partnerState
       );
     }
 

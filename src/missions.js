@@ -387,6 +387,219 @@ export const MISSIONS = [
     tugPos: { x: -23, z: 32 },
     arrows: 34,
     knives: 6
+  },
+  // --- NEW MISSIONS 19 THROUGH 28 ---
+  {
+    id: 19,
+    code: 'Mission 19',
+    title: 'Whispering Pines',
+    tag: 'Ranger Sense & Snare Disarm',
+    mapId: 'forest',
+    weather: 'clear',
+    haltBriefing:
+      '“Brigands strung iron tripwires and snares across the Redmont supply path last night. Open your Ranger Sense, read the pine floor, and disarm all four traps before our wagons roll through.”',
+    summary:
+      'Activate Ranger Sense [{sense}] to locate 4 bandit tripwires/snares hidden along the forest supply path and disarm them [{interact}] (or snap their anchors from range) while evading patrols.',
+    bonusLabel: 'Disarm all 4 snares with zero alarms & zero traps tripped',
+    timeOfDay: 0.31,
+    fogBoost: 0.0025,
+    windBoost: 0.5,
+    startMounted: false,
+    startPos: { x: -36, z: 36, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -31, z: 38 },
+    arrows: 20,
+    knives: 6
+  },
+  {
+    id: 20,
+    code: 'Mission 20',
+    title: 'Lanterns on the Rampart',
+    tag: 'Shadow Stealth & Water Arrows',
+    mapId: 'castle',
+    weather: 'clear',
+    haltBriefing:
+      '“Infiltrators hung five iron lanterns along Castle Redmont’s ramparts to strip away our shadow cover. Snuff all five with water/smoke arrows or quiet hands—and never step into the light.”',
+    summary:
+      'Extinguish 5 enemy wall lanterns across Castle Redmont using water/smoke Longbow shots or stealth interactions [{interact}] while keeping your mottled cloak concealed in stone shadows.',
+    bonusLabel: 'Never reach 100% visibility (Pure Shadow)',
+    timeOfDay: 0.93,
+    fogBoost: 0.002,
+    windBoost: 0.6,
+    startMounted: false,
+    startPos: { x: -34, z: 32, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -38, z: 35 },
+    arrows: 26,
+    knives: 6
+  },
+  {
+    id: 21,
+    code: 'Mission 21',
+    title: 'Stonefall Ambush',
+    tag: 'Canyon Rockslide Ambush',
+    mapId: 'wargal',
+    weather: 'mist',
+    haltBriefing:
+      '“A raider column is marching right through Wargal Pass below the loose ridge. Loose an arrow into that timber rockslide brace to seal the choke, then pick off every last straggler from above.”',
+    summary:
+      'Trigger the controlled rockslide brace (shoot with your Longbow or press [{interact}]) to block the incoming raider column in Wargal Pass, then eliminate all remaining stragglers from the ridge.',
+    bonusLabel: 'Trigger rockslide by bow & land 2+ headshots or stealth hits',
+    timeOfDay: 0.48,
+    fogBoost: 0.006,
+    windBoost: 1.0,
+    startMounted: false,
+    startPos: { x: -24, z: 22, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -29, z: 25 },
+    arrows: 28,
+    knives: 6
+  },
+  {
+    id: 22,
+    code: 'Mission 22',
+    title: 'Driftwood Convoy',
+    tag: 'Coastal Crate Recovery',
+    mapId: 'skandia',
+    weather: 'clear',
+    haltBriefing:
+      '“A supply skiff broke up off the Skandian Coast and three crates washed onto the shoreline. Track them along the frozen surf and recover all three before raiders haul them off to their wolfship.”',
+    summary:
+      'Track 3 floating supply crates along the Skandian shoreline and recover them [{interact}] before Skandian raiders haul them away or the tide timer expires.',
+    bonusLabel: 'Recover all 3 supply crates with at least 35s remaining',
+    timeOfDay: 0.36,
+    fogBoost: 0.002,
+    windBoost: 1.3,
+    startMounted: false,
+    startPos: { x: -20, z: 22, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -16, z: 25 },
+    arrows: 24,
+    knives: 6,
+    timeLimit: 115
+  },
+  {
+    id: 23,
+    code: 'Mission 23',
+    title: "The Ranger's Errand",
+    tag: 'Timed Tug Relay',
+    mapId: 'forest',
+    weather: 'clear',
+    haltBriefing:
+      '“One of our border scouts took a poisoned bolt past the old logging road. Ride Tug flat-out through every trail checkpoint and get these medicinal herbs to him before the clock runs dry.”',
+    summary:
+      'Ride Tug through 4 trail checkpoints across Redmont Forest and deliver the medicinal herbs [{interact}] to the injured scout before time expires.',
+    bonusLabel: 'Deliver medicinal herbs with at least 25s remaining',
+    timeOfDay: 0.3,
+    fogBoost: 0.0015,
+    windBoost: 0.7,
+    startMounted: true,
+    startPos: { x: -38, z: 38, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -38, z: 38 },
+    arrows: 24,
+    knives: 6,
+    timeLimit: 95
+  },
+  {
+    id: 24,
+    code: 'Mission 24',
+    title: 'Vault of Ashes',
+    tag: 'Zero-Alarm Archive Heist',
+    mapId: 'castle',
+    weather: 'clear',
+    haltBriefing:
+      '“Two stolen royal charters are locked inside Castle Redmont’s lower archive. Slip through the stone shadows, claim both charters, and vanish out the postern gate—one full alarm blows the whole operation.”',
+    summary:
+      'Sneak into Castle Redmont’s lower archive, collect 2 stolen royal charters [{interact}], and escape through the postern gate without raising a full alarm.',
+    bonusLabel: 'Never exceed 60% visibility during the archive heist',
+    timeOfDay: 0.94,
+    fogBoost: 0.0025,
+    windBoost: 0.4,
+    startMounted: false,
+    startPos: { x: -32, z: 30, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -36, z: 33 },
+    arrows: 18,
+    knives: 6
+  },
+  {
+    id: 25,
+    code: 'Mission 25',
+    title: 'Echo Ridge Duel',
+    tag: 'Marksman Wind Duel',
+    mapId: 'wargal',
+    weather: 'clear',
+    haltBriefing:
+      '“A rogue marksman squad has claimed Echo Ridge in a howling crosswind. Use the boulders for cover, read the wind reticle, and show them why no archer outshoots a King’s Ranger.”',
+    summary:
+      'Defeat a 5-man rival marksman squad across Echo Ridge using stone cover, wind-compensated Longbow shots, and quick Saxe throwing knives [{knife}].',
+    bonusLabel: 'Land at least 3 headshots or Saxe knife takedowns',
+    timeOfDay: 0.56,
+    fogBoost: 0.002,
+    windBoost: 2.3,
+    startMounted: false,
+    startPos: { x: -32, z: 28, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -36, z: 31 },
+    arrows: 32,
+    knives: 6
+  },
+  {
+    id: 26,
+    code: 'Mission 26',
+    title: 'Icebreaker Watch',
+    tag: 'Dockside Signal Defense (2 Waves)',
+    mapId: 'skandia',
+    weather: 'storm',
+    haltBriefing:
+      '“Storm’s rolling off the fjord and raiders are gunning for both dockside signal braziers. Hold both Alpha and Beta points through two short waves until the Araluen cutter clears the ice.”',
+    summary:
+      'Defend 2 dockside signal points on the Skandian Coast through 2 timed raider waves. Waves advance automatically when cleared or when the wave timer ends.',
+    bonusLabel: 'Keep both dockside signal points above 70% integrity',
+    timeOfDay: 0.78,
+    fogBoost: 0.004,
+    windBoost: 1.8,
+    startMounted: false,
+    startPos: { x: 14, z: -10, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: 10, z: -6 },
+    arrows: 34,
+    knives: 6
+  },
+  {
+    id: 27,
+    code: 'Mission 27',
+    title: 'Shadow Over Araluen',
+    tag: 'Two-Sector Saboteur Pursuit',
+    mapId: 'forest',
+    weather: 'mist',
+    haltBriefing:
+      '“A master saboteur slipped past the border watch and is running fresh tracks through the ruins toward the final ridge signal. Follow his trail across both sectors and drop him before he strikes flint.”',
+    summary:
+      'Activate Ranger Sense [{sense}] to track a saboteur across Sector 1 (Forest Trail → Mossy Ruins) and Sector 2 (Ruins → Final Signal Pyre), then intercept him before he lights the final signal.',
+    bonusLabel: 'Intercept the saboteur before he reaches the final signal pyre',
+    timeOfDay: 0.75,
+    fogBoost: 0.007,
+    windBoost: 0.8,
+    startMounted: false,
+    startPos: { x: -34, z: 34, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -29, z: 36 },
+    arrows: 26,
+    knives: 6
+  },
+  {
+    id: 28,
+    code: 'Mission 28',
+    title: 'Crown of Redmont',
+    tag: 'Epilogue Campaign (3 Phases)',
+    mapId: 'castle',
+    weather: 'clear',
+    haltBriefing:
+      '“One last trial before you earn your Silver Oakleaf, Will. Clear the outer gate, escort the royal courier safely to the keep steps, and defeat Captain Thornwall inside Castle Redmont.”',
+    summary:
+      'Complete the 3-phase Epilogue Campaign at Castle Redmont: (1) Clear the outer gate, (2) Escort the Royal Courier to the Keep Steps, and (3) Defeat Captain Thornwall and his guard.',
+    bonusLabel: 'Land at least 3 headshots across the 3 epilogue phases',
+    timeOfDay: 0.25,
+    fogBoost: 0.0015,
+    windBoost: 1.0,
+    startMounted: false,
+    startPos: { x: -30, z: 30, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -25, z: 33 },
+    arrows: 36,
+    knives: 6
   }
 ];
 
@@ -575,6 +788,16 @@ export class CampaignManager {
       case 16: this._setupMission16(); break;
       case 17: this._setupMission17(); break;
       case 18: this._setupMission18(); break;
+      case 19: this._setupMission19(); break;
+      case 20: this._setupMission20(); break;
+      case 21: this._setupMission21(); break;
+      case 22: this._setupMission22(); break;
+      case 23: this._setupMission23(); break;
+      case 24: this._setupMission24(); break;
+      case 25: this._setupMission25(); break;
+      case 26: this._setupMission26(); break;
+      case 27: this._setupMission27(); break;
+      case 28: this._setupMission28(); break;
     }
 
     return m;
@@ -613,6 +836,16 @@ export class CampaignManager {
       case 16: return alerts === 0;
       case 17: return peak < 100 && alerts === 0;
       case 18: return (this.state.gateHp || 0) >= 75;
+      case 19: return alerts === 0 && (this.state.trapsTriggered || 0) === 0;
+      case 20: return peak < 100 && alerts === 0;
+      case 21: return Boolean(this.state.rockslideByArrow) && (runStats.headshots || 0) + (runStats.stealthHits || 0) >= 2;
+      case 22: return (this.timerRemaining || 0) >= 35;
+      case 23: return (this.timerRemaining || 0) >= 25;
+      case 24: return peak <= 60 && alerts === 0;
+      case 25: return (runStats.headshots || 0) + (runStats.knivesRetrieved || 0) >= 3 || (runStats.headshots || 0) >= 3;
+      case 26: return Array.isArray(this.state.signalPoints) && this.state.signalPoints.every((p) => p.hp >= 70);
+      case 27: return !this.state.saboteurReachedPyre;
+      case 28: return (runStats.headshots || 0) >= 3;
       default: return false;
     }
   }
@@ -1034,6 +1267,344 @@ export class CampaignManager {
     }
   }
 
+  // --- NEW MISSIONS 19–28 (WITH STRICT ANTI-SOFT-LOCK FAILSAFES) ---
+  _setupMission19() {
+    this.state.senseUsed = false;
+    const snareCoords = [
+      [-22, 22],
+      [-7, 9],
+      [9, -5],
+      [23, -18]
+    ];
+    this.state.snares = this.world.spawnTripwireSnares(snareCoords, (snare, method) => {
+      const rem = this.state.snares.filter((s) => !s.disarmed).length;
+      if (method === 'tripped') {
+        this.onFeed(`${snare.label} snapped! (${4 - rem}/4 cleared)`, 'warn');
+      } else {
+        this.sound.playPickup();
+        this.onFeed(
+          `${snare.label} disarmed${method === 'ranged' ? ' from range' : ''}! (${4 - rem}/4)`,
+          'sense'
+        );
+      }
+    });
+
+    this.world.addMissionTrackTrail([
+      new THREE.Vector3(-34, 0, 34),
+      ...this.state.snares.map((s) => new THREE.Vector3(s.pos.x, 0, s.pos.z))
+    ]);
+
+    this.bandits.spawnSquad([
+      { name: 'Pine Snare Setter', x: -12, z: 14, yaw: 1.5, patrol: [new THREE.Vector3(-16, 0, 17), new THREE.Vector3(-4, 0, 6)] },
+      { name: 'Trail Lookout', isArcher: true, x: 6, z: -1, yaw: -1.3, patrol: [new THREE.Vector3(2, 0, 2), new THREE.Vector3(12, 0, -8)] },
+      { name: 'Supply Path Sentry', x: 26, z: -21, yaw: 2.3 }
+    ]);
+  }
+
+  _setupMission20() {
+    const lanternCoords = [
+      [-20, 18],
+      [-6, 10],
+      [8, -2],
+      [20, -14],
+      [32, -26]
+    ];
+    this.state.wallLanterns = this.world.spawnWallLanterns(lanternCoords, (lantern, byArrow) => {
+      const rem = this.state.wallLanterns.filter((l) => !l.extinguished).length;
+      this.sound.playPickup();
+      this.onFeed(
+        `${lantern.label} extinguished${byArrow ? ' with a water/smoke arrow' : ' in shadow'}! (${5 - rem}/5)`,
+        'sense'
+      );
+    });
+
+    this.bandits.spawnSquad([
+      { name: 'Rampart Watch', x: -12, z: 14, yaw: -1.1, patrol: [new THREE.Vector3(-16, 0, 16), new THREE.Vector3(-4, 0, 8)] },
+      { name: 'Stone Courtyard Guard', isArcher: true, x: 5, z: 4, yaw: -2.1, patrol: [new THREE.Vector3(2, 0, 6), new THREE.Vector3(12, 0, -4)] },
+      { name: 'Wall Sentry', x: 18, z: -10, yaw: 1.9, patrol: [new THREE.Vector3(15, 0, -8), new THREE.Vector3(24, 0, -16)] },
+      { name: 'Keep Archway Archer', isArcher: true, x: 34, z: -28, yaw: 2.4 }
+    ]);
+  }
+
+  _setupMission21() {
+    this.state.rockslideTriggered = false;
+    this.state.rockslideByArrow = false;
+    this.state.phase = 1;
+    this.world.addMissionArrowRefill(-22, 20);
+
+    this.state.rockslide = this.world.spawnRockslideTrigger(4, -2, (byArrow) => {
+      this.state.rockslideTriggered = true;
+      this.state.rockslideByArrow = Boolean(byArrow);
+      this.state.phase = 2;
+      // Immediately eliminate incoming vanguard column caught beneath the controlled rockslide!
+      let crushed = 0;
+      for (const b of this.bandits.getAliveBandits((x) => x.tag === 'column_vanguard')) {
+        b.hp = 0;
+        b.alive = false;
+        b.state = 'DEAD';
+        b.awareness = 0;
+        b.model.setStatusIcon(null);
+        crushed++;
+      }
+      this.sound.playImpact('headshot');
+      this.onFeed(
+        `Rockslide triggered! ${crushed > 0 ? `${crushed} vanguard raiders crushed — ` : ''}pick off the remaining stragglers!`,
+        'gold'
+      );
+    });
+
+    this.bandits.spawnSquad([
+      { name: 'Column Vanguard', tag: 'column_vanguard', hp: 70, x: 3, z: -1, yaw: -0.8, patrol: [new THREE.Vector3(6, 0, -4), new THREE.Vector3(0, 0, 2)] },
+      { name: 'Column Spearman', tag: 'column_vanguard', hp: 70, x: 7, z: -5, yaw: -0.8, patrol: [new THREE.Vector3(9, 0, -7), new THREE.Vector3(3, 0, -1)] },
+      { name: 'Column Scout', tag: 'column_vanguard', isArcher: true, hp: 65, x: 10, z: -8, yaw: -0.9 },
+      { name: 'Ridge Straggler', tag: 'straggler', isArcher: true, hp: 70, x: 16, z: -14, yaw: -0.9 },
+      { name: 'Pass Skirmisher', tag: 'straggler', isFlanker: true, hp: 65, x: 21, z: -19, yaw: -0.8, patrol: [new THREE.Vector3(18, 0, -16), new THREE.Vector3(25, 0, -22)] },
+      { name: 'Canyon Bowman', tag: 'straggler', isArcher: true, hp: 70, x: 26, z: -24, yaw: -0.9 }
+    ]);
+  }
+
+  _setupMission22() {
+    const crateCoords = [
+      [4, -8],
+      [18, -16],
+      [30, -24]
+    ];
+    this.state.supplyCrates = this.world.spawnShoreSupplyCrates(crateCoords, (crate) => {
+      const rem = this.state.supplyCrates.filter((c) => !c.recovered).length;
+      this.sound.playPickup();
+      this.onFeed(`${crate.label} recovered from the shore! (${3 - rem}/3)`, 'gold');
+    });
+
+    this.world.addMissionTrackTrail([
+      new THREE.Vector3(-18, 0, 20),
+      ...this.state.supplyCrates.map((c) => new THREE.Vector3(c.pos.x, 0, c.pos.z))
+    ]);
+
+    this.bandits.spawnSquad([
+      { name: 'Shore Hauler', x: 7, z: -5, yaw: 2.1, patrol: [new THREE.Vector3(2, 0, -6), new THREE.Vector3(10, 0, -10)] },
+      { name: 'Driftwood Raider', isArcher: true, x: 21, z: -14, yaw: -1.4, patrol: [new THREE.Vector3(16, 0, -14), new THREE.Vector3(24, 0, -18)] },
+      { name: 'Fjord Reaver', isFlanker: true, hp: 70, x: 32, z: -21, yaw: -0.9, patrol: [new THREE.Vector3(27, 0, -22), new THREE.Vector3(34, 0, -26)] }
+    ]);
+  }
+
+  _setupMission23() {
+    this.state.herbsDelivered = false;
+    this.state.cpIndex = 0;
+
+    this.state.checkpoints = this.world.spawnRideCheckpoints([
+      [-20, 22],
+      [-4, 8],
+      [14, -6],
+      [28, -22]
+    ]);
+
+    const scoutSafe = this.world.findSafeSpawn(40, -34, 1.8);
+    const vModel = createVillagerModel();
+    vModel.setBound(true);
+    const vPos = new THREE.Vector3(scoutSafe.x, getTerrainHeight(scoutSafe.x, scoutSafe.z), scoutSafe.z);
+    vModel.root.position.copy(vPos);
+    this.scene.add(vModel.root);
+    this.villager = { model: vModel, pos: vPos, freed: false };
+
+    this.extractionMarker = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.world.textures.glow, color: 0x7ef2a6, transparent: true, opacity: 0.78, depthWrite: false })
+    );
+    this.extractionMarker.position.set(scoutSafe.x, vPos.y + 2.4, scoutSafe.z);
+    this.extractionMarker.scale.set(2.6, 2.6, 1);
+    this.extractionMarker.visible = false;
+    this.scene.add(this.extractionMarker);
+
+    this.bandits.spawnSquad([
+      { name: 'Road Ambusher', isArcher: true, x: -10, z: 14, yaw: -0.9 },
+      { name: 'Trail Outrider', isMounted: true, isArcher: true, x: 10, z: -2, yaw: 2.3 },
+      { name: 'Ridge Skirmisher', x: 24, z: -16, yaw: -0.9, patrol: [new THREE.Vector3(20, 0, -14), new THREE.Vector3(30, 0, -20)] }
+    ]);
+  }
+
+  _setupMission24() {
+    this.state.charters = this.world.spawnArchiveCharters(
+      [
+        [14, -10],
+        [34, -30]
+      ],
+      (charter) => {
+        const rem = this.state.charters.filter((c) => !c.collected).length;
+        this.sound.playPickup();
+        if (rem === 0) {
+          if (this.extractionMarker) this.extractionMarker.visible = true;
+          this.onFeed('Both stolen charters secured! Slip out through the postern gate unseen!', 'gold');
+        } else {
+          this.onFeed(`${charter.label} collected! (${2 - rem}/2)`, 'gold');
+        }
+      }
+    );
+
+    const gateSafe = this.world.findSafeSpawn(-32, 30, 2.0);
+    this.state.posternPos = new THREE.Vector3(gateSafe.x, getTerrainHeight(gateSafe.x, gateSafe.z), gateSafe.z);
+    this.extractionMarker = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.world.textures.glow, color: 0x7ef2a6, transparent: true, opacity: 0.82, depthWrite: false })
+    );
+    this.extractionMarker.position.set(gateSafe.x, this.state.posternPos.y + 2.5, gateSafe.z);
+    this.extractionMarker.scale.set(2.8, 2.8, 1);
+    this.extractionMarker.visible = false;
+    this.scene.add(this.extractionMarker);
+
+    this.world.spawnCampTorches([
+      [6, -4],
+      [24, -20]
+    ]);
+
+    this.bandits.spawnSquad([
+      { name: 'Archive Door Guard', x: 4, z: -2, yaw: -1.2, patrol: [new THREE.Vector3(0, 0, 2), new THREE.Vector3(10, 0, -8)] },
+      { name: 'Vault Torch Watch', isLanternBearer: true, x: 18, z: -14, yaw: 2.2, patrol: [new THREE.Vector3(12, 0, -12), new THREE.Vector3(22, 0, -18)] },
+      { name: 'Lower Archive Sentry', isArcher: true, x: 28, z: -24, yaw: -1.6, patrol: [new THREE.Vector3(25, 0, -22), new THREE.Vector3(33, 0, -26)] },
+      { name: 'Charter Keeper', x: 38, z: -32, yaw: 2.4 }
+    ]);
+  }
+
+  _setupMission25() {
+    this.world.addMissionArrowRefill(-28, 25);
+    this.bandits.spawnSquad([
+      { name: 'Echo Ridge Marksman', tag: 'marksman', isArcher: true, hp: 75, x: -6, z: 8, yaw: -0.9 },
+      { name: 'Canyon Sharpshooter', tag: 'marksman', isArcher: true, hp: 75, x: 6, z: -2, yaw: -0.8, patrol: [new THREE.Vector3(3, 0, 1), new THREE.Vector3(10, 0, -5)] },
+      { name: 'Rival Blade Flanker', tag: 'marksman', isFlanker: true, hp: 65, x: 12, z: -10, yaw: -0.9, patrol: [new THREE.Vector3(8, 0, -6), new THREE.Vector3(16, 0, -14)] },
+      { name: 'Crag Longbowman', tag: 'marksman', isArcher: true, hp: 80, x: 20, z: -16, yaw: -0.8 },
+      { name: 'Marksman Captain', tag: 'marksman', isArcher: true, hp: 145, x: 28, z: -24, yaw: -0.9 }
+    ]);
+  }
+
+  _setupMission26() {
+    this.state.signalPoints = this.world.spawnDockSignalPoints([
+      [18, -14, 'Alpha Signal'],
+      [32, -28, 'Beta Signal']
+    ]);
+    this.state.wave = 1;
+    this.state.waveTimer = 35;
+    this._spawnIcebreakerWave(1);
+  }
+
+  _spawnIcebreakerWave(waveNum) {
+    const pA = this.state.signalPoints[0].pos;
+    const pB = this.state.signalPoints[1].pos;
+    if (waveNum === 1) {
+      this.bandits.spawnSquad([
+        { name: 'Icebreaker Raider', startAlert: true, fenceTarget: pA, hp: 65, x: -4, z: 6, yaw: 2.3 },
+        { name: 'Fjord Archer', isArcher: true, startAlert: true, hp: 65, x: 4, z: 2, yaw: 2.2 },
+        { name: 'Dock Flanker', isFlanker: true, startAlert: true, fenceTarget: pB, hp: 60, x: 12, z: -24, yaw: 1.5 },
+        { name: 'Pier Breacher', isFlanker: true, startAlert: true, fenceTarget: pA, hp: 62, x: 2, z: -16, yaw: 1.8 }
+      ]);
+    } else {
+      this.bandits.spawnSquad([
+        { name: 'Skandian Raid Leader', startAlert: true, hp: 130, fenceTarget: pB, x: -2, z: 4, yaw: 2.3 },
+        { name: 'Storm Outrider', isMounted: true, isArcher: true, startAlert: true, hp: 75, x: -8, z: 12, yaw: 2.3 },
+        { name: 'Alpha Signal Sapper', isFlanker: true, startAlert: true, fenceTarget: pA, hp: 65, x: 4, z: -18, yaw: 1.7 },
+        { name: 'Beta Signal Sapper', isFlanker: true, startAlert: true, fenceTarget: pB, hp: 65, x: 18, z: -32, yaw: 1.4 },
+        { name: 'Frost Bowman', isArcher: true, startAlert: true, hp: 70, x: 8, z: 0, yaw: 2.3 }
+      ]);
+    }
+  }
+
+  _setupMission27() {
+    this.state.sector = 1;
+    this.state.senseUsed = false;
+    this.state.saboteurReachedPyre = false;
+    const relaySafe = this.world.findSafeSpawn(LANDMARKS.ruins.x, LANDMARKS.ruins.z, 2.0);
+    this.state.sectorRelayPos = new THREE.Vector3(relaySafe.x, getTerrainHeight(relaySafe.x, relaySafe.z), relaySafe.z);
+
+    const pyreSafe = this.world.findSafeSpawn(34, -30, 2.2);
+    this.state.finalSignal = this.world.spawnWarningBeacon(pyreSafe.x, pyreSafe.z);
+
+    this.world.addMissionTrackTrail([
+      new THREE.Vector3(-32, 0, 32),
+      new THREE.Vector3(-20, 0, 21),
+      new THREE.Vector3(relaySafe.x, 0, relaySafe.z),
+      new THREE.Vector3(8, 0, -4),
+      new THREE.Vector3(22, 0, -18),
+      new THREE.Vector3(pyreSafe.x, 0, pyreSafe.z)
+    ]);
+
+    this.bandits.spawnSquad([
+      { name: 'Sector 1 Scout', tag: 's1', x: -18, z: 18, yaw: -0.9, patrol: [new THREE.Vector3(-22, 0, 22), new THREE.Vector3(-12, 0, 14)] },
+      { name: 'Ruins Lookout', tag: 's1', isArcher: true, x: relaySafe.x + 3, z: relaySafe.z - 2, yaw: -0.8 }
+    ]);
+  }
+
+  _startMission27Sector2() {
+    if (this.state.sector >= 2) return;
+    this.state.sector = 2;
+    this.onFeed('Sector 2: Master Saboteur spotted racing for the final signal pyre — intercept him!', 'gold');
+    this.bandits.spawnSquad([
+      { name: 'Master Saboteur', tag: 'saboteur', hp: 145, startAlert: true, x: 8, z: -5, yaw: 2.3 },
+      { name: 'Saboteur Escort', tag: 'escort', isFlanker: true, hp: 65, startAlert: true, x: 12, z: -9, yaw: -0.8 },
+      { name: 'Ridge Cover Archer', tag: 'escort', isArcher: true, hp: 70, x: 24, z: -20, yaw: -0.9 }
+    ]);
+  }
+
+  _setupMission28() {
+    this.state.phase = 1;
+    this.world.addMissionArrowRefill(-24, 24);
+    const keepSafe = this.world.findSafeSpawn(34, -30, 2.4);
+    this.state.keepStepsPos = new THREE.Vector3(keepSafe.x, getTerrainHeight(keepSafe.x, keepSafe.z), keepSafe.z);
+
+    this.extractionMarker = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.world.textures.glow, color: 0xf7d877, transparent: true, opacity: 0.85, depthWrite: false })
+    );
+    this.extractionMarker.position.set(keepSafe.x, this.state.keepStepsPos.y + 2.6, keepSafe.z);
+    this.extractionMarker.scale.set(3.0, 3.0, 1);
+    this.extractionMarker.visible = false;
+    this.scene.add(this.extractionMarker);
+
+    // Phase 1: Clear the Outer Gate
+    this.bandits.spawnSquad([
+      { name: 'Outer Gate Raider', startAlert: true, hp: 70, x: -12, z: 12, yaw: -0.9 },
+      { name: 'Outer Gate Bowman', isArcher: true, startAlert: true, hp: 65, x: -4, z: 6, yaw: -0.8 },
+      { name: 'Gatehouse Flanker', isFlanker: true, startAlert: true, hp: 62, x: -8, z: 2, yaw: -0.7 },
+      { name: 'Outer Gate Sergeant', startAlert: true, hp: 95, x: 2, z: -2, yaw: -0.9 }
+    ]);
+  }
+
+  _startMission28Phase2(player) {
+    this.state.phase = 2;
+    const cSafe = this.world.findSafeSpawn(player.pos.x - 2.0, player.pos.z + 1.5, 0.9);
+    const vModel = createVillagerModel();
+    vModel.setBound(false);
+    const vPos = new THREE.Vector3(cSafe.x, getTerrainHeight(cSafe.x, cSafe.z), cSafe.z);
+    vModel.root.position.copy(vPos);
+    this.scene.add(vModel.root);
+    this.villager = { model: vModel, pos: vPos, freed: true };
+    if (this.extractionMarker) this.extractionMarker.visible = true;
+
+    player.arrows = Math.min(36, player.arrows + 12);
+    this.onFeed('Phase 2: Outer gate cleared! Escort the Royal Courier to the Keep Steps!', 'gold');
+
+    this.bandits.spawnSquad([
+      { name: 'Courtyard Ambusher', isFlanker: true, hp: 65, x: 10, z: -8, yaw: -0.9, patrol: [new THREE.Vector3(6, 0, -5), new THREE.Vector3(14, 0, -12)] },
+      { name: 'Keep Rampart Archer', isArcher: true, hp: 70, x: 20, z: -16, yaw: -0.8 },
+      { name: 'Inner Gate Guard', hp: 80, x: 28, z: -24, yaw: -0.9 }
+    ]);
+  }
+
+  _startMission28Phase3(player) {
+    this.state.phase = 3;
+    if (this.villager) {
+      this.scene.remove(this.villager.model.root);
+      disposeObject3D(this.villager.model.root, this.world.textures);
+      this.villager = null;
+    }
+    if (this.extractionMarker) this.extractionMarker.visible = false;
+
+    player.arrows = Math.min(36, player.arrows + 16);
+    player.knives = Math.min(6, player.knives + 3);
+    this.onFeed('Phase 3 FINALE: Courier safe! Defeat Captain Thornwall at the Keep!', 'gold');
+
+    const k = this.state.keepStepsPos;
+    this.bandits.spawnSquad([
+      { name: 'Captain Thornwall', tag: 'boss', isBoss: true, hp: 380, startAlert: true, x: k.x + 2, z: k.z - 2, yaw: -0.8 },
+      { name: 'Thornwall Guard', isFlanker: true, hp: 75, startAlert: true, x: k.x - 5, z: k.z + 3, yaw: -0.7 },
+      { name: 'Keep Turncoat Archer', isArcher: true, hp: 75, startAlert: true, x: k.x + 6, z: k.z + 2, yaw: -0.9 }
+    ]);
+  }
+
   // --- Contextual Interactions ---
   getInteractPrompt(playerPos, interactKeyLabel = 'G') {
     const m = this.activeMission;
@@ -1097,6 +1668,61 @@ export class CampaignManager {
     if (m.id === 17 && !this.state.chartStolen && this.state.chartTable) {
       if (playerPos.distanceTo(this.state.chartTable.pos) < 4.8) {
         return { label: `[${interactKeyLabel}] Steal Enemy Sea Chart`, action: 'steal_chart' };
+      }
+    }
+
+    if (m.id === 19 && Array.isArray(this.state.snares)) {
+      for (const s of this.state.snares) {
+        if (!s.disarmed && playerPos.distanceTo(s.pos) < 4.5) {
+          return { label: `[${interactKeyLabel}] Disarm ${s.label}`, action: 'disarm_snare', target: s };
+        }
+      }
+    }
+
+    if (m.id === 20 && Array.isArray(this.state.wallLanterns)) {
+      for (const l of this.state.wallLanterns) {
+        if (!l.extinguished && playerPos.distanceTo(l.pos) < 4.6) {
+          return { label: `[${interactKeyLabel}] Extinguish ${l.label}`, action: 'extinguish_lantern', target: l };
+        }
+      }
+    }
+
+    if (m.id === 21 && this.state.rockslide && !this.state.rockslideTriggered) {
+      if (playerPos.distanceTo(this.state.rockslide.pos) < 6.0) {
+        return { label: `[${interactKeyLabel}] Release Rockslide Brace`, action: 'trigger_rockslide' };
+      }
+    }
+
+    if (m.id === 22 && Array.isArray(this.state.supplyCrates)) {
+      for (const c of this.state.supplyCrates) {
+        if (!c.recovered && playerPos.distanceTo(c.pos) < 5.0) {
+          return { label: `[${interactKeyLabel}] Recover ${c.label}`, action: 'recover_crate', target: c };
+        }
+      }
+    }
+
+    if (m.id === 23 && !this.state.herbsDelivered && this.villager && this.state.cpIndex >= 4) {
+      if (playerPos.distanceTo(this.villager.pos) < 5.8) {
+        return { label: `[${interactKeyLabel}] Deliver Medicinal Herbs to Scout`, action: 'deliver_herbs' };
+      }
+    }
+
+    if (m.id === 24 && Array.isArray(this.state.charters)) {
+      for (const ch of this.state.charters) {
+        if (!ch.collected && playerPos.distanceTo(ch.pos) < 4.8) {
+          return { label: `[${interactKeyLabel}] Collect ${ch.label}`, action: 'collect_charter', target: ch };
+        }
+      }
+      for (const cf of this.world.campfires) {
+        if (!cf.extinguished && Math.hypot(playerPos.x - cf.x, playerPos.z - cf.z) < 3.6) {
+          return { label: `[${interactKeyLabel}] Extinguish Archive Torch`, action: 'extinguish_fire', target: cf };
+        }
+      }
+    }
+
+    if (m.id === 27 && this.state.finalSignal && !this.state.finalSignal.lit && !this.state.finalSignal.sabotaged) {
+      if (playerPos.distanceTo(this.state.finalSignal.pos) < 4.2) {
+        return { label: `[${interactKeyLabel}] Sabotage Final Signal Pyre`, action: 'sabotage_final_signal' };
       }
     }
 
@@ -1196,6 +1822,43 @@ export class CampaignManager {
       return true;
     }
 
+    if (prompt.action === 'disarm_snare' && prompt.target) {
+      return prompt.target.disarm('interact');
+    }
+
+    if (prompt.action === 'extinguish_lantern' && prompt.target) {
+      return prompt.target.extinguish(false);
+    }
+
+    if (prompt.action === 'trigger_rockslide' && this.state.rockslide) {
+      return this.state.rockslide.trigger(false);
+    }
+
+    if (prompt.action === 'recover_crate' && prompt.target) {
+      return prompt.target.recover();
+    }
+
+    if (prompt.action === 'deliver_herbs' && !this.state.herbsDelivered) {
+      this.state.herbsDelivered = true;
+      this.sound.playPickup();
+      if (this.villager) this.villager.model.setBound(false);
+      this._complete(
+        `Medicinal herbs delivered to the injured scout with ${Math.ceil(this.timerRemaining || 0)}s remaining!`
+      );
+      return true;
+    }
+
+    if (prompt.action === 'collect_charter' && prompt.target) {
+      return prompt.target.collect();
+    }
+
+    if (prompt.action === 'sabotage_final_signal' && this.state.finalSignal) {
+      this.state.finalSignal.sabotaged = true;
+      this.sound.playPickup();
+      this.onFeed('Final signal pyre sabotaged! Now neutralize the Master Saboteur!', 'gold');
+      return true;
+    }
+
     return false;
   }
 
@@ -1228,14 +1891,36 @@ export class CampaignManager {
     return [];
   }
 
+  ensureGuestVillager(vState) {
+    if (this.villager || !vState) return;
+    const vModel = createVillagerModel();
+    vModel.setBound(!vState.freed);
+    const vPos = new THREE.Vector3(vState.x, vState.y, vState.z);
+    vModel.root.position.copy(vPos);
+    this.scene.add(vModel.root);
+    this.villager = { model: vModel, pos: vPos, freed: Boolean(vState.freed) };
+  }
+
+  clearVillager() {
+    if (!this.villager) return;
+    this.scene.remove(this.villager.model.root);
+    disposeObject3D(this.villager.model.root, this.world.textures);
+    this.villager = null;
+  }
+
   getBossState() {
-    if (this.activeMission.id !== 6 && this.activeMission.id !== 12 && this.activeMission.id !== 18) return null;
-    const boss = this.bandits.bandits.find((b) => b.isBoss);
-    if (!boss || !boss.alive) return null;
+    const boss = this.bandits.bandits.find((b) => b.isBoss && b.alive);
+    if (!boss) return null;
     return { name: boss.name, hp: Math.max(0, Math.ceil(boss.hp)), maxHp: boss.maxHp };
   }
 
-  update(dt, elapsed, player, tug, onPlayerDamage, keyLabels = { sense: 'Q', interact: 'G' }, currentVisPct = 0) {
+  _anyRangerNear(player, partnerState, pos, radius) {
+    if (player.pos.distanceTo(pos) < radius) return true;
+    if (partnerState && partnerState.alive && partnerState.pos.distanceTo(pos) < radius) return true;
+    return false;
+  }
+
+  update(dt, elapsed, player, tug, onPlayerDamage, keyLabels = { sense: 'Q', interact: 'G' }, currentVisPct = 0, partnerState = null) {
     const m = this.activeMission;
     if (!m || this.state.finished) return { objectives: [], waypoint: null };
     const kSense = keyLabels.sense || 'Q';
@@ -1682,6 +2367,324 @@ export class CampaignManager {
         { text: `Castle Gate integrity: ${Math.round(this.state.gateHp)}%`, done: this.state.gateHp > 0 }
       ];
       waypoint = threat ? { pos: threat.pos, label: threat.isBoss ? threat.name : threat.fenceTarget ? 'Gate Breacher!' : threat.name } : null;
+    } else if (m.id === 19) {
+      if (player.senseActive && !this.state.senseUsed) this.state.senseUsed = true;
+      for (const s of this.state.snares) {
+        if (s.disarmed) continue;
+        // Brighten snare beacon noticeably under Ranger Sense
+        if (s.glow) {
+          s.glow.material.opacity = this.world.senseActive ? 0.92 : 0.35 + Math.sin(elapsed * 3) * 0.1;
+        }
+        // Walking straight over an armed snare while standing/running triggers it (auto-clears it so zero soft-lock!)
+        if (!player.crouched && !player.airborne && player.pos.distanceTo(s.pos) < 1.25) {
+          this.state.trapsTriggered = (this.state.trapsTriggered || 0) + 1;
+          s.disarm('tripped');
+          onPlayerDamage(12, 'Bandit Tripwire Snare');
+          this.bandits.notifySound(player.pos, 22, false);
+        }
+      }
+      const remSnares = this.state.snares.filter((s) => !s.disarmed);
+      if (remSnares.length === 0) {
+        this._complete('All 4 bandit tripwires/snares along Whispering Pines cleared — the supply path is safe!');
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Use Ranger Sense [${kSense}] to spot snares (${this.state.senseUsed ? 1 : 0}/1)`, done: this.state.senseUsed },
+        { text: `Disarm tripwires/snares [${kUse}] or Bow: ${remSnares.length} remaining (${4 - remSnares.length}/4)`, done: false }
+      ];
+      waypoint = { pos: remSnares[0].pos, label: remSnares[0].label };
+      return {
+        objectives,
+        waypoint,
+        remainingTargets: remSnares.length <= 2 ? remSnares.map((s) => ({ pos: s.pos, label: s.label })) : []
+      };
+    } else if (m.id === 20) {
+      const remLanterns = this.state.wallLanterns.filter((l) => !l.extinguished);
+      if (remLanterns.length === 0) {
+        this._complete('All 5 rampart lanterns extinguished — Castle Redmont is cloaked in shadow once more!');
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Extinguish wall lanterns (Bow or [${kUse}]): ${remLanterns.length} remaining (${5 - remLanterns.length}/5)`, done: false },
+        { text: 'Stay concealed in stone shadows', done: (this.state.peakVisibility || 0) < 100 }
+      ];
+      waypoint = { pos: remLanterns[0].pos, label: remLanterns[0].label };
+      return {
+        objectives,
+        waypoint,
+        remainingTargets: remLanterns.length <= 2 ? remLanterns.map((l) => ({ pos: l.pos, label: l.label })) : []
+      };
+    } else if (m.id === 21) {
+      const aliveList = this.bandits.getAliveBandits();
+      const alive = aliveList.length;
+      if (this.state.rockslideTriggered && alive === 0) {
+        this._complete('Controlled rockslide sealed Wargal Pass and every straggler was picked off from the ridge!');
+        return { objectives: [], waypoint: null };
+      }
+      // Failsafe: if player cleared all raiders directly before pulling the rockslide, auto-trigger it for them cleanly!
+      if (!this.state.rockslideTriggered && alive === 0 && this.state.rockslide) {
+        this.state.rockslide.trigger(false);
+        this._complete('Raider column shattered and Wargal Pass sealed by the rockslide!');
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Trigger rockslide brace (Bow or [${kUse}]) (${this.state.rockslideTriggered ? 1 : 0}/1)`, done: this.state.rockslideTriggered },
+        { text: `Pick off stragglers from ridge: ${alive} remaining`, done: alive === 0 }
+      ];
+      waypoint = !this.state.rockslideTriggered
+        ? { pos: this.state.rockslide.pos, label: 'Rockslide Brace' }
+        : aliveList[0]
+        ? { pos: aliveList[0].pos, label: aliveList[0].name }
+        : null;
+    } else if (m.id === 22) {
+      // Allow both [G] interact AND walk-over touch (<2.5m) by either Ranger so crate recovery feels snappy!
+      for (const c of this.state.supplyCrates) {
+        if (!c.recovered && this._anyRangerNear(player, partnerState, c.pos, 2.5)) {
+          c.recover();
+        }
+      }
+      const remCrates = this.state.supplyCrates.filter((c) => !c.recovered);
+      if (remCrates.length === 0) {
+        this._complete(`All 3 floating supply crates recovered from the Skandian shore with ${Math.ceil(this.timerRemaining || 0)}s left!`);
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Recover shore supply crates [${kUse}]: ${remCrates.length} remaining (${3 - remCrates.length}/3)`, done: false },
+        { text: `Beat raider convoy haul (${Math.ceil(this.timerRemaining || 0)}s left)`, done: false }
+      ];
+      waypoint = { pos: remCrates[0].pos, label: remCrates[0].label };
+      return {
+        objectives,
+        waypoint,
+        remainingTargets: remCrates.length <= 2 ? remCrates.map((c) => ({ pos: c.pos, label: c.label })) : []
+      };
+    } else if (m.id === 23) {
+      const cps = this.state.checkpoints;
+      if (this.state.cpIndex < cps.length) {
+        const cur = cps[this.state.cpIndex];
+        cur.glow.material.opacity = 0.85 + Math.sin(elapsed * 5) * 0.12;
+        if (this._anyRangerNear(player, partnerState, cur.pos, 7.2)) {
+          cur.cleared = true;
+          cur.glow.visible = false;
+          this.state.cpIndex++;
+          this.sound.playPickup();
+          if (this.state.cpIndex >= cps.length) {
+            if (this.extractionMarker) this.extractionMarker.visible = true;
+            this.onFeed(`All 4 trail checkpoints cleared! Deliver the medicinal herbs to the injured scout [${kUse}]!`, 'gold');
+          } else {
+            this.onFeed(`Checkpoint ${this.state.cpIndex}/4 cleared! Ride on!`, 'gold');
+          }
+        }
+      } else if (!this.state.herbsDelivered && this.villager) {
+        // Also auto-deliver if either Ranger rides right up to the injured scout (<4.0m)
+        if (this._anyRangerNear(player, partnerState, this.villager.pos, 4.0)) {
+          this.state.herbsDelivered = true;
+          this.sound.playPickup();
+          this.villager.model.setBound(false);
+          this._complete(`Medicinal herbs delivered to the injured scout with ${Math.ceil(this.timerRemaining || 0)}s left!`);
+          return { objectives: [], waypoint: null };
+        }
+      }
+      const nextCp = cps[this.state.cpIndex];
+      objectives = [
+        { text: `Ride Tug through checkpoints: ${this.state.cpIndex}/4 cleared`, done: this.state.cpIndex >= 4 },
+        { text: `Deliver medicinal herbs [${kUse}] (${Math.ceil(this.timerRemaining || 0)}s left)`, done: this.state.herbsDelivered }
+      ];
+      waypoint = nextCp
+        ? { pos: nextCp.pos, label: nextCp.label }
+        : this.villager
+        ? { pos: this.villager.pos, label: 'Injured Scout' }
+        : null;
+      return {
+        objectives,
+        waypoint,
+        remainingTargets: waypoint ? [waypoint] : []
+      };
+    } else if (m.id === 24) {
+      if (this.bandits.alertsTriggered > 0) {
+        this._fail('A fortress guard raised a full alarm inside the Vault of Ashes!');
+        return { objectives: [], waypoint: null };
+      }
+      const remCharters = this.state.charters.filter((c) => !c.collected);
+      if (remCharters.length === 0 && this._anyRangerNear(player, partnerState, this.state.posternPos, 7.5)) {
+        this._complete('Both stolen royal charters recovered and you slipped out the postern gate with zero alarms!');
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Collect stolen charters [${kUse}]: ${remCharters.length} remaining (${2 - remCharters.length}/2)`, done: remCharters.length === 0 },
+        { text: 'Exit through postern gate without full alarm', done: false }
+      ];
+      waypoint = remCharters[0]
+        ? { pos: remCharters[0].pos, label: remCharters[0].label }
+        : { pos: this.state.posternPos, label: 'Postern Gate Exit' };
+      return {
+        objectives,
+        waypoint,
+        remainingTargets: remCharters.length > 0 ? remCharters.map((c) => ({ pos: c.pos, label: c.label })) : [waypoint]
+      };
+    } else if (m.id === 25) {
+      const aliveList = this.bandits.getAliveBandits();
+      const alive = aliveList.length;
+      if (alive === 0) {
+        this._complete('Echo Ridge Duel won! The rival marksman squad has been completely outshot.');
+        return { objectives: [], waypoint: null };
+      }
+      objectives = [
+        { text: `Defeat rival marksman squad: ${alive} remaining (${5 - alive}/5)`, done: false },
+        { text: 'Use cover, wind-compensated Longbow & Saxe knives', done: true }
+      ];
+      waypoint = { pos: aliveList[0].pos, label: aliveList[0].name };
+    } else if (m.id === 26) {
+      for (const sp of this.state.signalPoints) {
+        for (const b of this.bandits.getAliveBandits()) {
+          if (b.pos.distanceTo(sp.pos) < 3.4) {
+            sp.hp = Math.max(0, sp.hp - dt * 6.0);
+          }
+        }
+        if (sp.hp <= 0) {
+          this._fail(`${sp.label} was destroyed by Skandian raiders!`);
+          return { objectives: [], waypoint: null };
+        }
+      }
+
+      this.state.waveTimer = Math.max(0, this.state.waveTimer - dt);
+      const aliveList = this.bandits.getAliveBandits();
+      const alive = aliveList.length;
+
+      // Auto-advance wave when 0 active targets remain OR when the short wave hold timer completes!
+      if (alive === 0 || this.state.waveTimer <= 0) {
+        if (this.state.wave < 2) {
+          this.state.wave = 2;
+          this.state.waveTimer = 40;
+          this._spawnIcebreakerWave(2);
+          player.arrows = Math.min(36, player.arrows + 14);
+          this.onFeed('Wave 1 held! Wave 2 raiders advancing on Alpha & Beta signal points!', 'gold');
+        } else {
+          this._complete(
+            `Icebreaker Watch complete! Both dockside signal points held (Alpha ${Math.round(this.state.signalPoints[0].hp)}% · Beta ${Math.round(this.state.signalPoints[1].hp)}%).`
+          );
+          return { objectives: [], waypoint: null };
+        }
+      }
+
+      const threat = aliveList.find((b) => b.fenceTarget) || aliveList[0];
+      objectives = [
+        { text: `Hold Wave ${this.state.wave}/2 (${Math.ceil(this.state.waveTimer)}s · ${alive} raiders left)`, done: false },
+        {
+          text: `Alpha: ${Math.round(this.state.signalPoints[0].hp)}% · Beta: ${Math.round(this.state.signalPoints[1].hp)}%`,
+          done: this.state.signalPoints[0].hp > 0 && this.state.signalPoints[1].hp > 0
+        }
+      ];
+      waypoint = threat ? { pos: threat.pos, label: threat.name } : { pos: this.state.signalPoints[0].pos, label: 'Alpha Signal' };
+    } else if (m.id === 27) {
+      if (player.senseActive && !this.state.senseUsed) this.state.senseUsed = true;
+      if (this.state.finalSignal && this.state.finalSignal.lit) {
+        this._fail('The Master Saboteur lit the final signal pyre!');
+        return { objectives: [], waypoint: null };
+      }
+
+      if (this.state.sector === 1) {
+        const s1Left = this.bandits.getAliveCount((b) => b.tag === 's1');
+        if (
+          this._anyRangerNear(player, partnerState, this.state.sectorRelayPos, 10.0) ||
+          this._anyRangerNear(player, partnerState, this.state.finalSignal.pos, 32.0) ||
+          s1Left === 0
+        ) {
+          this._startMission27Sector2();
+        }
+        objectives = [
+          { text: `Sector 1: Track trail to Mossy Ruins [${kSense}] (0/1)`, done: false },
+          { text: 'Sector 2: Intercept Master Saboteur before final signal', done: false }
+        ];
+        waypoint = { pos: this.state.sectorRelayPos, label: 'Sector 1 Relay (Ruins)' };
+      } else {
+        const saboteur = this.bandits.bandits.find((b) => b.tag === 'saboteur');
+        if (saboteur && saboteur.alive && saboteur.pos.distanceTo(this.state.finalSignal.pos) < 3.0) {
+          this.state.saboteurReachedPyre = true;
+        }
+        const sabAlive = this.bandits.getAliveCount((b) => b.tag === 'saboteur');
+        if (sabAlive === 0) {
+          this._complete('Master Saboteur intercepted across both sectors — the final signal remains dark!');
+          return { objectives: [], waypoint: null };
+        }
+        objectives = [
+          { text: 'Sector 1: Trail tracked through Mossy Ruins', done: true },
+          { text: `Sector 2: Intercept Master Saboteur (${sabAlive} remaining)`, done: false }
+        ];
+        waypoint = saboteur && saboteur.alive
+          ? { pos: saboteur.pos, label: 'Master Saboteur' }
+          : { pos: this.state.finalSignal.pos, label: 'Final Signal Pyre' };
+      }
+    } else if (m.id === 28) {
+      const aliveList = this.bandits.getAliveBandits();
+      const alive = aliveList.length;
+
+      if (this.state.phase === 1) {
+        if (alive === 0) {
+          this._startMission28Phase2(player);
+        } else {
+          objectives = [
+            { text: `Phase 1: Clear Outer Gate (${alive} raiders remaining)`, done: false },
+            { text: 'Phase 2: Escort Royal Courier to Keep Steps', done: false },
+            { text: 'Phase 3: Defeat Captain Thornwall', done: false }
+          ];
+          waypoint = { pos: aliveList[0].pos, label: aliveList[0].name };
+        }
+      }
+
+      if (this.state.phase === 2) {
+        if (this.villager) {
+          const toP = new THREE.Vector3(player.pos.x - this.villager.pos.x, 0, player.pos.z - this.villager.pos.z);
+          const dist = toP.length();
+          if (dist > 16) {
+            const safeV = this.world.findSafeSpawn(player.pos.x - 1.8, player.pos.z + 1.8, 0.7);
+            this.villager.pos.set(safeV.x, getTerrainHeight(safeV.x, safeV.z), safeV.z);
+            this.villager.model.root.position.copy(this.villager.pos);
+          } else if (dist > 2.6) {
+            toP.normalize();
+            const spd = Math.min(5.8, dist * 1.55);
+            this.villager.pos.x += toP.x * spd * dt;
+            this.villager.pos.z += toP.z * spd * dt;
+            this.world.resolveCollisions(this.villager.pos, 0.44, this.villager.pos.y, false);
+            this.villager.pos.y = getTerrainHeight(this.villager.pos.x, this.villager.pos.z);
+            this.villager.model.root.position.copy(this.villager.pos);
+            this.villager.model.root.rotation.y = Math.atan2(toP.x, toP.z);
+            const sw = Math.sin(elapsed * 9) * 0.5;
+            this.villager.model.leftLeg.rotation.x = sw;
+            this.villager.model.rightLeg.rotation.x = -sw;
+          }
+
+          if (
+            this.villager.pos.distanceTo(this.state.keepStepsPos) < 8.5 ||
+            (this._anyRangerNear(player, partnerState, this.state.keepStepsPos, 7.2) && dist < 14)
+          ) {
+            this._startMission28Phase3(player);
+          }
+        }
+        if (this.state.phase === 2) {
+          objectives = [
+            { text: 'Phase 1: Outer Gate cleared', done: true },
+            { text: 'Phase 2: Escort Royal Courier to Keep Steps', done: false },
+            { text: 'Phase 3: Defeat Captain Thornwall', done: false }
+          ];
+          waypoint = { pos: this.state.keepStepsPos, label: 'Keep Steps (Courier)' };
+        }
+      }
+
+      if (this.state.phase === 3) {
+        const p3Alive = this.bandits.getAliveBandits();
+        const boss = this.bandits.bandits.find((b) => b.isBoss);
+        if (p3Alive.length === 0) {
+          this._complete('Crown of Redmont secured! Captain Thornwall is defeated and your Ranger campaign stands triumphant!');
+          return { objectives: [], waypoint: null };
+        }
+        objectives = [
+          { text: 'Phase 1: Outer Gate cleared', done: true },
+          { text: 'Phase 2: Royal Courier escorted to Keep Steps', done: true },
+          { text: `Phase 3: Defeat Captain Thornwall & guard (${p3Alive.length} remaining)`, done: false }
+        ];
+        waypoint = boss && boss.alive ? { pos: boss.pos, label: boss.name } : { pos: p3Alive[0].pos, label: p3Alive[0].name };
+      }
     }
 
     return {
