@@ -1017,13 +1017,21 @@ const campaign = new CampaignManager(
   onMissionFail
 );
 
-// Strictly unmount 100% of enemies, projectiles, pickups, and mission actors whenever switching maps!
+// Strictly unmount 100% of enemies, projectiles, pickups, mission actors, and UI markers whenever switching maps!
 world.onBeforeMapUnmount = () => {
   weapons.reset();
   bandits.clearAll();
   campaign.clearMissionActors();
   latestBanditSnapshot = null;
   lastSyncedMissionInfo = { objectives: [], waypoint: null, remainingTargets: [] };
+  lastTrackerHtml = '';
+  if (trackerList) trackerList.innerHTML = '';
+  if (waypointMarker) waypointMarker.classList.add('hidden');
+  for (const el of targetMarkers) if (el) el.classList.add('hidden');
+  if (bossBarWrap) bossBarWrap.classList.add('hidden');
+  if (interactPrompt) interactPrompt.classList.add('hidden');
+  if (senseVignette) senseVignette.classList.remove('active');
+  if (stealthVignette) stealthVignette.style.opacity = '0';
 };
 
 // --- Co-op WebSocket Manager ---

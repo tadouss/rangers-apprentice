@@ -46,8 +46,25 @@ export const MAP_REGISTRY = {
   forest: {
     id: 'forest',
     seed: 8412,
+    defaultTimeOfDay: 0.27,
     terrain: { low: 0x2d4026, mid: 0x3f5833, high: 0x4f643c, textureKey: 'ground', roughness: 0.95, heightScale: 5.5, trailColor: 0x6d583e },
-    lighting: { skyNight: 0x0c1622, skyDay: 0x95b3a7, skyDusk: 0xc97b58, baseFog: 0.011, hemiBase: 0.48, particleKind: 'leaves', particleDay: 0xd9e8b8, particleNight: 0xbef574, particleSizeDay: 0.38, particleSizeNight: 0.55 },
+    lighting: {
+      skyNight: 0x0c1622,
+      skyDay: 0x95b3a7,
+      skyDusk: 0xc97b58,
+      hemiSky: 0xd9e8d2,
+      hemiGround: 0x2b3c28,
+      sunDay: 0xfff0cc,
+      sunDusk: 0xffb370,
+      sunNight: 0x90b6e8,
+      baseFog: 0.011,
+      hemiBase: 0.48,
+      particleKind: 'leaves',
+      particleDay: 0xd9e8b8,
+      particleNight: 0xbef574,
+      particleSizeDay: 0.38,
+      particleSizeNight: 0.55
+    },
     jumpLogStyle: 'forest',
     allowsWildlife: true,
     allowsForestFlora: true,
@@ -57,8 +74,25 @@ export const MAP_REGISTRY = {
   castle: {
     id: 'castle',
     seed: 5201,
-    terrain: { low: 0x4b4f52, mid: 0x63676b, high: 0x52575c, textureKey: 'cobble', roughness: 0.94, heightScale: 5.5, trailColor: 0x5c6064 },
-    lighting: { skyNight: 0x0d131c, skyDay: 0x899aa6, skyDusk: 0xb57258, baseFog: 0.0105, hemiBase: 0.5, particleKind: 'embers', particleDay: 0xd8c6a2, particleNight: 0xffa652, particleSizeDay: 0.28, particleSizeNight: 0.42 },
+    defaultTimeOfDay: 0.36,
+    terrain: { low: 0x525250, mid: 0x6b6a66, high: 0x7a766e, textureKey: 'cobble', roughness: 0.93, heightScale: 5.5, trailColor: 0x615d56 },
+    lighting: {
+      skyNight: 0x101520,
+      skyDay: 0xb4bfbe,
+      skyDusk: 0xd68554,
+      hemiSky: 0xf4e4c8,
+      hemiGround: 0x3c3832,
+      sunDay: 0xffe8bc,
+      sunDusk: 0xffa65c,
+      sunNight: 0x98b2d8,
+      baseFog: 0.0095,
+      hemiBase: 0.54,
+      particleKind: 'embers',
+      particleDay: 0xe6d2ab,
+      particleNight: 0xffa652,
+      particleSizeDay: 0.26,
+      particleSizeNight: 0.42
+    },
     jumpLogStyle: 'stone',
     allowsWildlife: false,
     allowsForestFlora: false,
@@ -68,8 +102,25 @@ export const MAP_REGISTRY = {
   wargal: {
     id: 'wargal',
     seed: 7319,
+    defaultTimeOfDay: 0.46,
     terrain: { low: 0x4d463c, mid: 0x625a4d, high: 0x747068, textureKey: 'canyon', roughness: 0.96, heightScale: 10.0, trailColor: 0x6b604e },
-    lighting: { skyNight: 0x12141a, skyDay: 0xa4a99d, skyDusk: 0xc47e56, baseFog: 0.0155, hemiBase: 0.48, particleKind: 'dust', particleDay: 0xc9bfa8, particleNight: 0x9aa4ad, particleSizeDay: 0.34, particleSizeNight: 0.38 },
+    lighting: {
+      skyNight: 0x12141a,
+      skyDay: 0xa8aa9c,
+      skyDusk: 0xc87e52,
+      hemiSky: 0xdad4c0,
+      hemiGround: 0x3f382e,
+      sunDay: 0xf7e2ba,
+      sunDusk: 0xff9f58,
+      sunNight: 0x8ea2be,
+      baseFog: 0.0155,
+      hemiBase: 0.48,
+      particleKind: 'dust',
+      particleDay: 0xc9bfa8,
+      particleNight: 0x9aa4ad,
+      particleSizeDay: 0.34,
+      particleSizeNight: 0.38
+    },
     jumpLogStyle: 'canyon',
     allowsWildlife: false,
     allowsForestFlora: false,
@@ -79,8 +130,25 @@ export const MAP_REGISTRY = {
   skandia: {
     id: 'skandia',
     seed: 9104,
+    defaultTimeOfDay: 0.38,
     terrain: { low: 0xb6cad9, mid: 0xd7e4ee, high: 0xeef5fa, textureKey: 'snow', roughness: 0.85, heightScale: 5.5, trailColor: 0x99aec0 },
-    lighting: { skyNight: 0x122233, skyDay: 0xb9cfdf, skyDusk: 0xa87d78, baseFog: 0.0105, hemiBase: 0.62, particleKind: 'snow', particleDay: 0xf2f8ff, particleNight: 0xdceeff, particleSizeDay: 0.52, particleSizeNight: 0.52 },
+    lighting: {
+      skyNight: 0x0e1d30,
+      skyDay: 0xb9d2e6,
+      skyDusk: 0x8ca4be,
+      hemiSky: 0xdff0ff,
+      hemiGround: 0x2c3f52,
+      sunDay: 0xdceeff,
+      sunDusk: 0xb8cceb,
+      sunNight: 0x78a4d8,
+      baseFog: 0.0105,
+      hemiBase: 0.64,
+      particleKind: 'snow',
+      particleDay: 0xf2f8ff,
+      particleNight: 0xdceeff,
+      particleSizeDay: 0.52,
+      particleSizeNight: 0.52
+    },
     jumpLogStyle: 'snow',
     allowsWildlife: false,
     allowsForestFlora: false,
@@ -90,9 +158,26 @@ export const MAP_REGISTRY = {
   outpost: {
     id: 'outpost',
     seed: 6428,
-    terrain: { low: 0x4c4f4c, mid: 0x60625d, high: 0x6f706a, textureKey: 'cobble', roughness: 0.93, heightScale: 5.5, trailColor: 0x685f54 },
-    lighting: { skyNight: 0x0e1621, skyDay: 0x8ea4b5, skyDusk: 0xc27954, baseFog: 0.0105, hemiBase: 0.52, particleKind: 'embers', particleDay: 0xd8cdb8, particleNight: 0xffaa56, particleSizeDay: 0.28, particleSizeNight: 0.42 },
-    jumpLogStyle: 'stone',
+    defaultTimeOfDay: 0.32,
+    terrain: { low: 0x564e3e, mid: 0x6a604c, high: 0x7c725e, textureKey: 'frontier', roughness: 0.94, heightScale: 5.5, trailColor: 0x7c6a50 },
+    lighting: {
+      skyNight: 0x101824,
+      skyDay: 0xa4b8c4,
+      skyDusk: 0xd18252,
+      hemiSky: 0xeae2ce,
+      hemiGround: 0x423a2c,
+      sunDay: 0xffecc2,
+      sunDusk: 0xffa860,
+      sunNight: 0x8eb0d8,
+      baseFog: 0.01,
+      hemiBase: 0.52,
+      particleKind: 'embers',
+      particleDay: 0xd8cdb8,
+      particleNight: 0xffaa56,
+      particleSizeDay: 0.28,
+      particleSizeNight: 0.42
+    },
+    jumpLogStyle: 'frontier',
     allowsWildlife: false,
     allowsForestFlora: false,
     allowsWinterPines: false,
@@ -140,9 +225,9 @@ export const MAP_CATALOG = [
   {
     id: 'outpost',
     name: "Baron's Outpost",
-    subtitle: 'Border Keep & Battlements',
+    subtitle: 'Frontier Stockade & Keep',
     description:
-      'Baron Arald’s fortified stone border keep—crenelated battlements, wide courtyard gates, royal blue-and-gold watchtowers, and torch-lit stone cover.',
+      'Baron Arald’s distinct frontier fortification—timber-and-stone stockade walls, corner bastion watchtowers, royal blue dispatch banners, stables, and supply redoubts.',
     recommendedMissions: [4, 5, 11, 23],
     accent: '#74c4f5'
   }
@@ -299,11 +384,12 @@ export class ForestWorld {
     this.onBeforeMapUnmount = null;
 
     // Strictly isolated per-map scene containers (100% unmounted & disposed on map switch)
+    this.lightingGroup = new THREE.Group();
     this.envGroup = new THREE.Group();
     this.tracksGroup = new THREE.Group();
     this.atmosphereGroup = new THREE.Group();
     this.missionGroup = new THREE.Group();
-    this.scene.add(this.envGroup, this.tracksGroup, this.atmosphereGroup, this.missionGroup);
+    this.scene.add(this.lightingGroup, this.envGroup, this.tracksGroup, this.atmosphereGroup, this.missionGroup);
 
     this.missionTracks = [];
     this.missionLogs = [];
@@ -321,8 +407,13 @@ export class ForestWorld {
     this.windParticles = null;
     this.windParticlesMat = null;
     this.rainLines = null;
+    this.hemiLight = null;
+    this.sunLight = null;
+    this.sunOrb = null;
+    this.moonOrb = null;
+    this.stars = null;
+    this.starMat = null;
 
-    this._setupLighting();
     this.loadMap('forest');
   }
 
@@ -335,7 +426,7 @@ export class ForestWorld {
   }
 
   /**
-   * Unmounts & destroys 100% of meshes, props, snow/fog particles, tracks, torches,
+   * Unmounts & destroys 100% of meshes, lights, fog, snow/particles, tracks, torches,
    * colliders, pickups, mission triggers, and external entities from the previous map.
    */
   unmountCurrentMap() {
@@ -346,10 +437,16 @@ export class ForestWorld {
     }
 
     this.clearMissionProps();
+    if (this.sunLight && this.sunLight.shadow && this.sunLight.shadow.map) {
+      this.sunLight.shadow.map.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this._disposeGroupChildren(this.lightingGroup);
     this._disposeGroupChildren(this.envGroup);
     this._disposeGroupChildren(this.tracksGroup);
     this._disposeGroupChildren(this.atmosphereGroup);
 
+    this.scene.fog = null;
     this.colliders = [];
     this.jumpLogs = [];
     this.stealthBushes = [];
@@ -364,18 +461,26 @@ export class ForestWorld {
     this.windParticles = null;
     this.windParticlesMat = null;
     this.rainLines = null;
+    this.hemiLight = null;
+    this.sunLight = null;
+    this.sunOrb = null;
+    this.moonOrb = null;
+    this.stars = null;
+    this.starMat = null;
   }
 
-  _setupLighting() {
-    this.scene.background = new THREE.Color(0x95ad9d);
-    this.scene.fog = new THREE.FogExp2(0x8ea495, 0.0115);
+  _setupLighting(spec = MAP_REGISTRY[this.mapId]) {
+    const lt = spec.lighting;
+    this.scene.background = new THREE.Color(lt.skyDay);
+    this.scene.fog = new THREE.FogExp2(lt.skyDay, lt.baseFog);
 
-    this.hemiLight = new THREE.HemisphereLight(0xd9e8d2, 0x2b3c28, 0.72);
-    this.scene.add(this.hemiLight);
+    this.hemiLight = new THREE.HemisphereLight(lt.hemiSky, lt.hemiGround, lt.hemiBase + 0.28);
+    this.lightingGroup.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff0cc, 1.55);
-    this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight = new THREE.DirectionalLight(lt.sunDay, 1.55);
+    this.sunLight.castShadow = this.qualityLevel !== 'low';
+    const shadowSz = this.qualityLevel === 'medium' ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(shadowSz, shadowSz);
     this.sunLight.shadow.camera.near = 5;
     this.sunLight.shadow.camera.far = 210;
     const d = 88;
@@ -384,18 +489,18 @@ export class ForestWorld {
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.bias = -0.0006;
-    this.scene.add(this.sunLight);
-    this.scene.add(this.sunLight.target);
+    this.lightingGroup.add(this.sunLight);
+    this.lightingGroup.add(this.sunLight.target);
 
     this.sunOrb = new THREE.Mesh(
       new THREE.SphereGeometry(5.5, 10, 10),
-      new THREE.MeshBasicMaterial({ color: 0xffe8a6, fog: false })
+      new THREE.MeshBasicMaterial({ color: lt.sunDay, fog: false })
     );
     this.moonOrb = new THREE.Mesh(
       new THREE.SphereGeometry(4.2, 10, 10),
       new THREE.MeshBasicMaterial({ color: 0xd6e6ff, fog: false })
     );
-    this.scene.add(this.sunOrb, this.moonOrb);
+    this.lightingGroup.add(this.sunOrb, this.moonOrb);
 
     const starGeo = new THREE.BufferGeometry();
     const starPos = [];
@@ -418,40 +523,46 @@ export class ForestWorld {
       fog: false
     });
     this.stars = new THREE.Points(starGeo, this.starMat);
-    this.scene.add(this.stars);
+    this.lightingGroup.add(this.stars);
   }
 
   /**
-   * Unmounts 100% of the previous map and builds the selected map strictly from its self-contained MAP_REGISTRY spec.
+   * Unmounts 100% of the previous map and builds the selected map via its dedicated per-biome builder.
    */
   loadMap(mapId) {
     this.unmountCurrentMap();
 
     setActiveMapId(mapId);
     this.mapId = getActiveMapId();
-    const spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest;
+    const spec = MAP_REGISTRY[this.mapId];
+    if (!spec) {
+      throw new Error(`Unknown mapId "${mapId}" — no biome builder registered`);
+    }
 
+    this.lightingGroup.userData.mapId = this.mapId;
     this.envGroup.userData.mapId = this.mapId;
     this.tracksGroup.userData.mapId = this.mapId;
     this.atmosphereGroup.userData.mapId = this.mapId;
     this.missionGroup.userData.mapId = this.mapId;
 
+    this.timeOfDay = spec.defaultTimeOfDay;
+    this.fogBoost = 0;
+    this.windBoost = 0;
+    this.weather = 'clear';
     this.rand = seededRand(spec.seed);
 
+    this._setupLighting(spec);
     this._buildTerrain(spec);
     this._buildTrailRibbon(spec);
 
-    if (this.mapId === 'castle') {
-      this._buildCastleRedmontMap();
-    } else if (this.mapId === 'wargal') {
-      this._buildWargalPassMap();
-    } else if (this.mapId === 'skandia') {
-      this._buildSkandianCoastMap();
-    } else if (this.mapId === 'outpost') {
-      this._buildBaronsOutpostMap();
-    } else {
-      this._buildForestMap();
-    }
+    const biomeBuilders = {
+      forest: () => this._buildForestMap(),
+      castle: () => this._buildCastleRedmontMap(),
+      wargal: () => this._buildWargalPassMap(),
+      skandia: () => this._buildSkandianCoastMap(),
+      outpost: () => this._buildBaronsOutpostMap()
+    };
+    biomeBuilders[this.mapId]();
 
     this._buildFallenLogs(spec);
     this._buildTrackingTrail(spec);
@@ -546,6 +657,7 @@ export class ForestWorld {
   // MAP 2: CASTLE REDMONT (STONE FORTRESS)
   // =========================================================================
   _buildCastleRedmontMap() {
+    if (this.mapId !== 'castle') return;
     const stoneMat = new THREE.MeshStandardMaterial({
       map: this.textures.stone,
       roughness: 0.92,
@@ -675,15 +787,33 @@ export class ForestWorld {
   }
 
   // =========================================================================
-  // MAP 3: WARGAL PASS (ROCKY CANYON & RUINS)
+  // MAP 3: WARGAL PASS (ROCKY CANYON & ANCIENT CANYON RUINS)
   // =========================================================================
   _buildWargalPassMap() {
-    this._buildMossyRuins();
+    if (this.mapId !== 'wargal') return;
     const stoneMat = new THREE.MeshStandardMaterial({
-      map: this.textures.stone,
-      roughness: 0.95,
+      map: this.textures.canyon,
+      roughness: 0.96,
       flatShading: true
     });
+    const monolithMat = flatMat(0x6c6458);
+
+    // Wargal-specific dry canyon ruins at central pass clearing (strictly canyon rock, no forest moss!)
+    const r = LANDMARKS.ruins;
+    const addPassSlab = (x, z, w, h, d, yaw = 0) => {
+      const y = getTerrainHeight(x, z);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), monolithMat);
+      mesh.position.set(x, y + h * 0.5 - 0.12, z);
+      mesh.rotation.y = yaw;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.envGroup.add(mesh);
+      this.worldSolidMeshes.push(mesh);
+      this.colliders.push({ x, z, r: Math.max(w, d) * 0.44, height: h, kind: 'rock' });
+    };
+    addPassSlab(r.x + 5.8, r.z + 3.4, 4.8, 1.8, 1.1, -0.42);
+    addPassSlab(r.x + 2.6, r.z - 6.8, 4.2, 2.2, 1.1, 0.78);
+    addPassSlab(r.x - 7.4, r.z + 5.0, 1.5, 3.6, 1.5, 0.22);
 
     // Broken Stone Arches spanning the narrow canyon chokepoints
     const archSpots = [
@@ -783,6 +913,7 @@ export class ForestWorld {
   // MAP 4: SKANDIAN COAST (SNOWY OUTPOST)
   // =========================================================================
   _buildSkandianCoastMap() {
+    if (this.mapId !== 'skandia') return;
     const timberMat = new THREE.MeshStandardMaterial({
       map: this.textures.bark,
       roughness: 0.92,
@@ -887,9 +1018,10 @@ export class ForestWorld {
   }
 
   // =========================================================================
-  // MAP 5: BARON'S OUTPOST (BORDER KEEP & DISPATCH ROAD)
+  // MAP 5: BARON'S OUTPOST (DISTINCT FRONTIER FORTIFICATION & STOCKADE)
   // =========================================================================
   _buildBaronsOutpostMap() {
+    if (this.mapId !== 'outpost') return;
     const stoneMat = new THREE.MeshStandardMaterial({
       map: this.textures.stone,
       roughness: 0.91,
@@ -900,162 +1032,158 @@ export class ForestWorld {
       roughness: 0.94,
       flatShading: true
     });
+    const earthBermMat = flatMat(0x635744);
     const royalBlueMat = flatMat(0x234c75);
     const goldMat = flatMat(0xdcb452, { metalness: 0.45, roughness: 0.35 });
 
-    // South-West Ranger Staging Post & Stable Yard
+    // South-West Frontier Staging Post, Stable Yard & Supply Barracks
     const v = LANDMARKS.village;
-    const stableY = getTerrainHeight(v.x - 9, v.z + 5);
-    const stable = new THREE.Group();
-    stable.position.set(v.x - 9, stableY, v.z + 5);
-    stable.rotation.y = 0.72;
-    const stableBody = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.1, 4.4), timberMat);
-    stableBody.position.y = 1.55;
-    stableBody.castShadow = true;
-    const stableRoof = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.3, 4), flatMat(0x524230));
-    stableRoof.position.y = 4.2;
-    stableRoof.rotation.y = Math.PI / 4;
-    stable.add(stableBody, stableRoof);
-    this.envGroup.add(stable);
-    this.worldSolidMeshes.push(stableBody);
-    this.colliders.push({ x: v.x - 9, z: v.z + 5, r: 3.3, height: 4.5, kind: 'building' });
+    const buildFrontierHall = (hx, hz, yaw, w, d) => {
+      const hy = getTerrainHeight(hx, hz);
+      const hg = new THREE.Group();
+      hg.position.set(hx, hy, hz);
+      hg.rotation.y = yaw;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, 3.1, d), timberMat);
+      body.position.y = 1.55;
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.3, 4), flatMat(0x4f3e2b));
+      roof.position.y = 4.2;
+      roof.rotation.y = Math.PI / 4;
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.5, 0.1), royalBlueMat);
+      flag.position.set(0, 2.2, d * 0.52);
+      hg.add(body, roof, flag);
+      this.envGroup.add(hg);
+      this.worldSolidMeshes.push(body);
+      this.colliders.push({ x: hx, z: hz, r: Math.max(w, d) * 0.48, height: 4.5, kind: 'building' });
+    };
+    buildFrontierHall(v.x - 9, v.z + 5, 0.72, 6.8, 4.4);
+    buildFrontierHall(v.x + 1, v.z + 11, -0.35, 5.4, 3.8);
     this._addCampfire(v.x - 3, v.z + 7, 1.0);
     this._addArrowRefill(v.x + 6, v.z + 1.5);
 
-    // Mid-Road Waystation Watch Arch (wide open 10m pass-through so riders & Tug NEVER snag!)
+    // Mid-Road Frontier Signal Gatehouse & Mile-Marker Redoubt (wide 10m open road!)
     const r = LANDMARKS.ruins;
     const ry = getTerrainHeight(r.x, r.z);
     const wayArch = new THREE.Group();
     wayArch.position.set(r.x, ry, r.z);
     wayArch.rotation.y = 0.78;
-    const wpL = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 1.6), stoneMat);
-    wpL.position.set(-5.2, 2.7, 0);
-    const wpR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 1.6), stoneMat);
-    wpR.position.set(5.2, 2.7, 0);
-    const wBeam = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.85, 1.4), timberMat);
-    wBeam.position.set(0, 5.2, 0);
-    const wFlag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), royalBlueMat);
-    wFlag.position.set(0, 3.8, 0.76);
+    const wpL = new THREE.Mesh(new THREE.BoxGeometry(2.0, 5.8, 2.0), timberMat);
+    wpL.position.set(-5.4, 2.9, 0);
+    const wpR = new THREE.Mesh(new THREE.BoxGeometry(2.0, 5.8, 2.0), timberMat);
+    wpR.position.set(5.4, 2.9, 0);
+    const wBeam = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.9, 1.6), timberMat);
+    wBeam.position.set(0, 5.4, 0);
+    const wFlag = new THREE.Mesh(new THREE.BoxGeometry(1.7, 2.4, 0.12), royalBlueMat);
+    wFlag.position.set(0, 3.9, 0.85);
     wayArch.add(wpL, wpR, wBeam, wFlag);
     this.envGroup.add(wayArch);
     this.worldSolidMeshes.push(wpL, wpR, wBeam);
     const wCos = Math.cos(0.78);
     const wSin = Math.sin(0.78);
-    this.colliders.push({ x: r.x - 5.2 * wCos, z: r.z + 5.2 * wSin, r: 1.05, height: 5.4, kind: 'ruin' });
-    this.colliders.push({ x: r.x + 5.2 * wCos, z: r.z - 5.2 * wSin, r: 1.05, height: 5.4, kind: 'ruin' });
+    this.colliders.push({ x: r.x - 5.4 * wCos, z: r.z + 5.4 * wSin, r: 1.15, height: 5.8, kind: 'ruin' });
+    this.colliders.push({ x: r.x + 5.4 * wCos, z: r.z - 5.4 * wSin, r: 1.15, height: 5.8, kind: 'ruin' });
 
-    // North-East Baron's Outpost Fortified Keep & Open Dispatch Courtyard (wide open front & side gates!)
+    // North-East Baron's Outpost Rectangular Timber-and-Stone Frontier Fort (distinct from Castle Redmont!)
     const c = LANDMARKS.camp;
-    const keepX = c.x + 9;
-    const keepZ = c.z - 9;
+    const keepX = c.x + 10;
+    const keepZ = c.z - 10;
     const keepY = getTerrainHeight(keepX, keepZ);
     const keep = new THREE.Group();
     keep.position.set(keepX, keepY, keepZ);
     keep.rotation.y = 0.76;
-    const keepBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 7.6, 7.2), stoneMat);
-    keepBase.position.y = 3.8;
+    const keepBase = new THREE.Mesh(new THREE.BoxGeometry(8.8, 6.2, 6.8), stoneMat);
+    keepBase.position.y = 3.1;
     keepBase.castShadow = true;
     keepBase.receiveShadow = true;
+    const timberTop = new THREE.Mesh(new THREE.BoxGeometry(9.4, 2.4, 7.4), timberMat);
+    timberTop.position.y = 7.2;
+    timberTop.castShadow = true;
+    const keepRoof = new THREE.Mesh(new THREE.ConeGeometry(6.8, 2.8, 4), royalBlueMat);
+    keepRoof.position.y = 9.7;
+    keepRoof.rotation.y = Math.PI / 4;
     const keepBanner = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.8, 0.16), royalBlueMat);
-    keepBanner.position.set(0, 4.5, 3.7);
+    keepBanner.position.set(0, 4.2, 3.5);
     const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), goldMat);
-    crest.position.set(0, 5.2, 3.82);
-    keep.add(keepBase, keepBanner, crest);
+    crest.position.set(0, 5.0, 3.65);
+    keep.add(keepBase, timberTop, keepRoof, keepBanner, crest);
     this.envGroup.add(keep);
-    this.worldSolidMeshes.push(keepBase);
-    this.colliders.push({ x: keepX, z: keepZ, r: 4.5, height: 7.8, kind: 'ruin' });
+    this.worldSolidMeshes.push(keepBase, timberTop);
+    this.colliders.push({ x: keepX, z: keepZ, r: 4.6, height: 9.8, kind: 'ruin' });
 
-    // Flanking Outpost Watchtowers (kept cleanly off the central dispatch road)
-    for (const [ox, oz] of [[-12, -10], [11, 10]]) {
+    // 4 Square-Layout Frontier Corner Bastion Towers around the Outpost Stockade
+    for (const [ox, oz] of [[-14, -8], [12, 12], [-12, 13], [14, -13]]) {
       const tx = c.x + ox;
       const tz = c.z + oz;
+      if (Math.hypot(tx, tz) > 70) continue;
       const ty = getTerrainHeight(tx, tz);
       const tw = new THREE.Group();
       tw.position.set(tx, ty, tz);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 8.2, 3.6), stoneMat);
-      body.position.y = 4.1;
-      body.castShadow = true;
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.2, 4), royalBlueMat);
-      roof.position.y = 9.2;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.8, 3.8), stoneMat);
+      base.position.y = 1.9;
+      base.castShadow = true;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 4.4), timberMat);
+      deck.position.y = 5.4;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.4, 2.2, 4), royalBlueMat);
+      roof.position.y = 8.1;
       roof.rotation.y = Math.PI / 4;
-      tw.add(body, roof);
+      tw.add(base, deck, roof);
       this.envGroup.add(tw);
-      this.worldSolidMeshes.push(body);
-      this.colliders.push({ x: tx, z: tz, r: 2.1, height: 8.5, kind: 'ruin' });
-      this.stealthBushes.push({ x: tx, z: tz, r: 2.6 });
+      this.worldSolidMeshes.push(base, deck);
+      this.colliders.push({ x: tx, z: tz, r: 2.2, height: 8.2, kind: 'ruin' });
+      this.stealthBushes.push({ x: tx, z: tz, r: 2.7 });
     }
 
-    // Open-gate timber palisade arc (wide 90-degree front entrance facing the dispatch road!)
+    // Open-Gate Frontier Timber Palisade Stockade around the Outpost Courtyard (wide open front & side roads!)
     const stakeCount = 26;
     for (let i = 0; i < stakeCount; i++) {
       const a = (i / stakeCount) * Math.PI * 2;
       const deg = ((a * 180) / Math.PI + 360) % 360;
-      if ((deg > 95 && deg < 185) || (deg > 275 && deg < 345)) continue;
+      if ((deg > 90 && deg < 190) || (deg > 270 && deg < 350)) continue;
       const sx = c.x + Math.cos(a) * 16.5;
       const sz = c.z + Math.sin(a) * 16.5;
       const sy = getTerrainHeight(sx, sz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 3.4, 6), timberMat);
-      post.position.set(sx, sy + 1.6, sz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 3.6, 6), timberMat);
+      post.position.set(sx, sy + 1.7, sz);
       post.castShadow = true;
       this.envGroup.add(post);
       this.worldSolidMeshes.push(post);
-      this.colliders.push({ x: sx, z: sz, r: 0.65, height: 3.4 });
+      this.colliders.push({ x: sx, z: sz, r: 0.65, height: 3.6 });
     }
 
-    // Stone perimeter battlements, courtyard walls, and torch braziers (strictly fortress architecture — NO forest pines or snow!)
-    const darkStoneMat = flatMat(0x464a50);
-    const ringR = 72;
-    const segs = 20;
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      const wx = Math.cos(a) * ringR;
-      const wz = Math.sin(a) * ringR;
-      const wy = getTerrainHeight(wx, wz);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(22, 6.2, 2.4), stoneMat);
-      wall.position.set(wx, wy + 3.0, wz);
-      wall.rotation.y = -a + Math.PI / 2;
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      this.envGroup.add(wall);
-      this.worldSolidMeshes.push(wall);
-
-      // Crenelated battlement merlons atop outpost walls
-      for (let m = -3; m <= 3; m += 2) {
-        const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.5), darkStoneMat);
-        merlon.position.set(m * 2.8, 3.6, 0);
-        wall.add(merlon);
-      }
-    }
-
-    // Courtyard stone cover walls & shadowed battlements alcoves (tight colliders, zero invisible gate blockers!)
-    const outpostWalls = [
-      [-26, 20, 6.0, 3.2, 1.3, 0.72],
-      [-14, 16, 5.6, 3.0, 1.3, -0.52],
-      [4, 12, 6.4, 3.4, 1.3, 0.45],
-      [-12, -6, 6.0, 3.2, 1.3, 0.85],
-      [14, -18, 6.2, 3.2, 1.3, -0.58],
-      [24, -12, 5.8, 3.0, 1.3, 0.52]
+    // Frontier Earth-and-Timber Redoubt Berms & Roadside Watchposts (completely distinct from Castle Redmont!)
+    const redoubts = [
+      [-26, 18, 6.2, 2.3, 1.8, 0.74],
+      [-14, 15, 5.4, 2.1, 1.8, -0.5],
+      [5, 11, 6.6, 2.4, 1.8, 0.48],
+      [-12, -7, 5.8, 2.2, 1.8, 0.85],
+      [14, -18, 6.2, 2.3, 1.8, -0.55],
+      [25, -11, 5.6, 2.1, 1.8, 0.5]
     ];
-    for (const [ax, az, w, h, d, yaw] of outpostWalls) {
+    for (const [ax, az, w, h, d, yaw] of redoubts) {
       const ay = getTerrainHeight(ax, az);
-      const wm = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
-      wm.position.set(ax, ay + h * 0.5 - 0.1, az);
-      wm.rotation.y = yaw;
-      wm.castShadow = true;
-      wm.receiveShadow = true;
-      this.envGroup.add(wm);
-      this.worldSolidMeshes.push(wm);
+      const rg = new THREE.Group();
+      rg.position.set(ax, ay, az);
+      rg.rotation.y = yaw;
+      const berm = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.68, d), earthBermMat);
+      berm.position.y = h * 0.34;
+      berm.castShadow = true;
+      berm.receiveShadow = true;
+      const palisadeTop = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, h * 0.48, d * 0.42), timberMat);
+      palisadeTop.position.y = h * 0.82;
+      rg.add(berm, palisadeTop);
+      this.envGroup.add(rg);
+      this.worldSolidMeshes.push(berm, palisadeTop);
       const halfSpan = Math.max(0, (w - d) * 0.32);
-      const tightR = Math.max(0.85, d * 0.6);
+      const tightR = Math.max(0.9, d * 0.58);
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
       this.colliders.push({ x: ax - cos * halfSpan, z: az + sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
       this.colliders.push({ x: ax + cos * halfSpan, z: az - sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
-      this.stealthBushes.push({ x: ax + Math.sin(yaw) * 1.5, z: az + Math.cos(yaw) * 1.5, r: 2.3 });
-      this.stealthBushes.push({ x: ax - Math.sin(yaw) * 1.5, z: az - Math.cos(yaw) * 1.5, r: 2.3 });
+      this.stealthBushes.push({ x: ax + Math.sin(yaw) * 1.6, z: az + Math.cos(yaw) * 1.6, r: 2.4 });
+      this.stealthBushes.push({ x: ax - Math.sin(yaw) * 1.6, z: az - Math.cos(yaw) * 1.6, r: 2.4 });
     }
 
-    // Courtyard torch braziers & stone guard posts
+    // Outpost Dispatch Torch Braziers & Supply Crates
     for (const [bx, bz] of [[-18, 12], [6, 0], [20, -16], [c.x - 2, c.z + 2]]) {
       this._addCampfire(bx, bz, 1.0);
     }
@@ -1071,6 +1199,7 @@ export class ForestWorld {
   }
 
   _buildRaidedVillage() {
+    if (this.mapId !== 'forest') return;
     const v = LANDMARKS.village;
     const timberMat = flatMat(0x5b422d);
     const plasterMat = flatMat(0xb8ad97);
@@ -1147,6 +1276,7 @@ export class ForestWorld {
   }
 
   _buildMossyRuins() {
+    if (this.mapId !== 'forest') return;
     const r = LANDMARKS.ruins;
     const stoneMat = new THREE.MeshStandardMaterial({
       map: this.textures.stone,
@@ -1198,6 +1328,7 @@ export class ForestWorld {
   }
 
   _buildBanditCamp() {
+    if (this.mapId !== 'forest') return;
     const c = LANDMARKS.camp;
     const palisadeMat = new THREE.MeshStandardMaterial({
       map: this.textures.bark,
@@ -1336,6 +1467,8 @@ export class ForestWorld {
         ? flatMat(0xe5eff6)
         : style === 'stone'
         ? flatMat(0x5c462e)
+        : style === 'frontier'
+        ? flatMat(0x234c75)
         : style === 'canyon'
         ? flatMat(0x6e6454)
         : flatMat(0x4c6b3a);
@@ -3169,7 +3302,7 @@ export class ForestWorld {
 
     this.sunLight.intensity = 0.62 + dayMix * 1.1 + this.lightningFlash * 2.2;
     this.sunLight.color.setHex(
-      this.lightningFlash > 0.2 ? 0xdceeff : dayMix > 0.25 ? (duskMix > 0.45 ? 0xffb370 : 0xfff0cc) : 0x90b6e8
+      this.lightningFlash > 0.2 ? 0xdceeff : dayMix > 0.25 ? (duskMix > 0.45 ? lt.sunDusk : lt.sunDay) : lt.sunNight
     );
     this.hemiLight.intensity = lt.hemiBase + dayMix * 0.42 + this.lightningFlash * 0.8;
     this.starMat.opacity = Math.max(0, (0.32 - dayMix) * 2.8) * (this.weather === 'storm' ? 0.15 : 1);

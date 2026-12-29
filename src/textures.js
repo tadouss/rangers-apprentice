@@ -20,6 +20,7 @@ export function createTextures() {
     cloak: createCloakTexture(),
     ground: createForestGroundTexture(),
     cobble: createCobbleTexture(),
+    frontier: createFrontierGroundTexture(),
     canyon: createCanyonGroundTexture(),
     snow: createSnowGroundTexture(),
     stone: createMossyStoneTexture(),
@@ -347,6 +348,47 @@ function createSnowGroundTexture() {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(22, 22);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Baron's Outpost packed highland earth, timber-yard gravel, and weathered slate texture */
+function createFrontierGroundTexture() {
+  const c = makeCanvas(512, 512);
+  const ctx = c.getContext('2d');
+  const rand = seededRand(6429);
+  ctx.fillStyle = '#5c5344';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const earthTones = ['#6b614e', '#4f483b', '#766b56', '#565042', '#645c4b'];
+  for (let i = 0; i < 820; i++) {
+    ctx.fillStyle = earthTones[Math.floor(rand() * earthTones.length)];
+    ctx.globalAlpha = 0.34 + rand() * 0.34;
+    ctx.beginPath();
+    ctx.ellipse(
+      rand() * 512,
+      rand() * 512,
+      4 + rand() * 20,
+      3 + rand() * 14,
+      rand() * Math.PI,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  // Packed border road gravel & wagon ruts
+  ctx.globalAlpha = 0.24;
+  for (let i = 0; i < 550; i++) {
+    ctx.fillStyle = rand() > 0.5 ? '#877c68' : '#3d372e';
+    ctx.fillRect(rand() * 512, rand() * 512, 3 + rand() * 5, 2 + rand() * 4);
+  }
+  ctx.globalAlpha = 1;
+
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
