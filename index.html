@@ -309,6 +309,7 @@
 
         <div class="main-menu-footer">
           <button id="btn-main-maps" class="secondary-btn">Select Map (5 Regions)</button>
+          <button id="btn-main-badges" class="secondary-btn">Badges &amp; Trophies</button>
           <button id="btn-main-controls" class="secondary-btn">Controls &amp; Settings</button>
         </div>
       </div>
@@ -426,6 +427,7 @@
           </div>
           <div class="top-right-btns">
             <span id="oakleaf-summary" class="oakleaf-counter" title="Golden Oakleaves earned from Optional Bonus Objectives">✦ 0/28 Oakleaves</span>
+            <button id="campaign-badges-btn" class="ghost-btn" title="View earned Ranger Badges &amp; Trophies">Badges (0/12)</button>
             <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (5)</button>
             <button id="unlock-all-btn" class="ghost-btn" title="Unlock all 28 missions immediately">Unlock All</button>
             <button id="campaign-main-menu-btn" class="ghost-btn">← Main Menu</button>
@@ -653,8 +655,9 @@
     <!-- 6. Ranger Completion Certificate Overlay -->
     <div id="certificate-screen" class="screen-overlay hidden">
       <div class="overlay-card certificate-card">
-        <p class="subtitle">FINAL EPISODE COMPLETE · CORPS OF KING'S RANGERS</p>
-        <h1>Ranger Certificate of Mastery</h1>
+        <p id="cert-subtitle-kicker" class="subtitle">FINAL EPISODE COMPLETE · CORPS OF KING'S RANGERS</p>
+        <h1 id="cert-title-heading">Ranger Certificate of Mastery</h1>
+        <div id="cert-variant-switcher" class="cert-variant-switcher" role="group" aria-label="Certificate Variant"></div>
         <div class="cert-canvas-wrap">
           <canvas id="certificate-canvas" class="cert-canvas" width="1400" height="980"></canvas>
         </div>
@@ -662,9 +665,27 @@
         <div class="end-actions cert-actions">
           <button id="cert-download-btn" class="primary-btn" type="button">Download / Save Certificate (PNG)</button>
           <button id="cert-copy-btn" class="secondary-btn" type="button">Copy Summary</button>
+          <button id="cert-badges-btn" class="secondary-btn" type="button">Badges Gallery</button>
           <button id="cert-missions-btn" class="secondary-btn" type="button">Mission Log</button>
           <button id="cert-menu-btn" class="ghost-btn" type="button">Main Menu</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 7. Badges & Trophies Gallery Overlay -->
+    <div id="badges-screen" class="screen-overlay hidden">
+      <div class="overlay-card badges-card">
+        <div class="campaign-top">
+          <div>
+            <p class="subtitle">RANGER CORPS HONORS · SAVED LOCALLY</p>
+            <h1>Badges &amp; Trophies Gallery</h1>
+          </div>
+          <div class="top-right-btns">
+            <span id="badges-summary-pill" class="oakleaf-counter">0 / 12 Unlocked</span>
+            <button id="badges-back-btn" class="ghost-btn" type="button">← Back</button>
+          </div>
+        </div>
+        <div id="badges-grid" class="badges-grid"></div>
       </div>
     </div>
 

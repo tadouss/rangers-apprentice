@@ -2455,3 +2455,184 @@ body.touch-active #feed-log {
 .cert-actions {
   margin-top: 4px;
 }
+
+/* Certificate Variant Switcher */
+.cert-variant-switcher {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+
+.cert-var-btn {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(196, 208, 180, 0.34);
+  background: rgba(14, 24, 18, 0.72);
+  color: rgba(232, 226, 208, 0.86);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.cert-var-btn:hover:not(:disabled) {
+  border-color: #e4cb7d;
+  color: #fff6d9;
+}
+
+.cert-var-btn.active {
+  background: linear-gradient(180deg, rgba(78, 114, 72, 0.92), rgba(44, 68, 42, 0.95));
+  border-color: #f2cf66;
+  color: #fff7dc;
+  box-shadow: 0 0 12px rgba(242, 207, 102, 0.3);
+}
+
+.cert-var-btn.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+/* Badges & Trophies Gallery */
+.badges-card {
+  max-width: 960px;
+  max-height: 92vh;
+  overflow-y: auto;
+  text-align: left;
+  padding: 22px 26px;
+}
+
+.badges-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.badge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(11, 18, 13, 0.72);
+  border: 1px solid rgba(178, 200, 168, 0.2);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.badge-card.unlocked {
+  border-color: rgba(236, 202, 106, 0.58);
+  background: linear-gradient(160deg, rgba(38, 46, 26, 0.84), rgba(14, 22, 16, 0.88));
+}
+
+.badge-card.locked {
+  opacity: 0.62;
+}
+
+.badge-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.badge-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  background: rgba(24, 38, 27, 0.85);
+  border: 1px solid rgba(196, 212, 180, 0.28);
+  flex-shrink: 0;
+}
+
+.badge-card.unlocked .badge-icon {
+  border-color: rgba(242, 207, 102, 0.68);
+  background: rgba(58, 52, 22, 0.85);
+}
+
+.badge-title-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.badge-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f5eed8;
+  line-height: 1.25;
+}
+
+.badge-cat {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a4c69c;
+}
+
+.badge-criteria {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: rgba(224, 222, 208, 0.8);
+}
+
+.badge-foot {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 10.5px;
+}
+
+.badge-date {
+  color: #9be8a8;
+  font-weight: 600;
+}
+
+.badge-locked-tag {
+  color: rgba(196, 192, 178, 0.62);
+}
+
+.badge-open-cert-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(238, 202, 102, 0.58);
+  background: rgba(238, 202, 102, 0.14);
+  color: #fae08c;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.badge-open-cert-btn:hover {
+  background: rgba(238, 202, 102, 0.28);
+}
+
+@media (max-width: 900px) {
+  .badges-card,
+  .certificate-card {
+    padding: 16px 14px;
+    max-height: none;
+  }
+
+  .badges-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .badges-grid {
+    grid-template-columns: 1fr;
+  }
+}

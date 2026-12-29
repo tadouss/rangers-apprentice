@@ -10,11 +10,17 @@ import { CampaignManager, MISSIONS, MAIN_CAMPAIGN_COUNT, FINAL_EPISODE_INDEX } f
 import { CoopManager, generateRoomCode } from './coop.js';
 import { ControlsManager, CONTROL_GROUPS, formatKeyCode } from './controls.js';
 import {
+  CERTIFICATE_VARIANTS,
+  VARIANT_ORDER,
+  evaluateUnlockedVariants,
+  pickDefaultVariant,
+  getVariantMeta,
   renderCertificateCanvas,
   downloadCertificatePng,
   buildCertificateSummaryText,
   formatPlayersDisplay
 } from './certificate.js';
+import { BadgeManager, BADGE_CATALOG } from './badges.js';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
@@ -28,7 +34,9 @@ const playerNamePill = document.getElementById('player-name-pill');
 const btnSingleplayer = document.getElementById('btn-singleplayer');
 const btnMultiplayer = document.getElementById('btn-multiplayer');
 const btnMainMaps = document.getElementById('btn-main-maps');
+const btnMainBadges = document.getElementById('btn-main-badges');
 const btnMainControls = document.getElementById('btn-main-controls');
+const campaignBadgesBtn = document.getElementById('campaign-badges-btn');
 
 const mapScreen = document.getElementById('map-screen');
 const mapScreenSubtitle = document.getElementById('map-screen-subtitle');
@@ -110,12 +118,21 @@ const campaignBtn = document.getElementById('campaign-btn');
 const endMainMenuBtn = document.getElementById('end-main-menu-btn');
 
 const certificateScreen = document.getElementById('certificate-screen');
+const certSubtitleKicker = document.getElementById('cert-subtitle-kicker');
+const certTitleHeading = document.getElementById('cert-title-heading');
+const certVariantSwitcher = document.getElementById('cert-variant-switcher');
 const certificateCanvas = document.getElementById('certificate-canvas');
 const certCopyStatus = document.getElementById('cert-copy-status');
 const certDownloadBtn = document.getElementById('cert-download-btn');
 const certCopyBtn = document.getElementById('cert-copy-btn');
+const certBadgesBtn = document.getElementById('cert-badges-btn');
 const certMissionsBtn = document.getElementById('cert-missions-btn');
 const certMenuBtn = document.getElementById('cert-menu-btn');
+
+const badgesScreen = document.getElementById('badges-screen');
+const badgesSummaryPill = document.getElementById('badges-summary-pill');
+const badgesBackBtn = document.getElementById('badges-back-btn');
+const badgesGridEl = document.getElementById('badges-grid');
 
 const finalEpisodeStatusEl = document.getElementById('final-episode-status');
 const btnFinalEpisodeToggle = document.getElementById('btn-final-episode-toggle');
@@ -247,6 +264,7 @@ const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerH
 const textures = createTextures();
 const sound = new SoundEngine();
 const controls = new ControlsManager();
+const badges = new BadgeManager();
 const world = new ForestWorld(scene, textures);
 const will = createWillModel(textures);
 scene.add(will.root);
@@ -258,6 +276,7 @@ const tug = new TugHorse(scene, textures, sound);
 let gameState = 'MAIN_MENU';
 let controlsReturnState = 'MAIN_MENU';
 let mapReturnState = 'MAIN_MENU';
+let badgesReturnState = 'MAIN_MENU';
 let selectedMapId = 'forest';
 let overrideMissionMap = false;
 let listeningAction = null;
@@ -285,6 +304,7 @@ function loadPlayerName() {
 }
 let localPlayerName = loadPlayerName();
 let activeCertificateData = null;
+let activeCertificateVariant = 'standard';
 
 function setLocalPlayerName(rawName, sourceEl = null) {
   const trimmed = String(rawName || '').trim().slice(0, 20);
@@ -366,7 +386,9 @@ const stats = {
   stealthHits: 0,
   headshots: 0,
   banditsDown: 0,
-  knivesRetrieved: 0
+  knivesRetrieved: 0,
+  shotsFired: 0,
+  shotsHit: 0
 };
 
 const player = {
@@ -472,6 +494,7 @@ const bandits = new BanditManager(scene, world, sound, pushFeed, onPlayerDamage)
 const weapons = new WeaponSystem(scene, world, bandits, textures, sound, {
   onHit({ isHeadshot, isStealth, killed, weapon, targetName }) {
     showHitmarker(isHeadshot || isStealth);
+    stats.shotsHit++;
     if (isHeadshot) stats.headshots++;
     if (isStealth) stats.stealthHits++;
     if (killed) stats.banditsDown++;
@@ -513,11 +536,72 @@ function hideAllOverlays() {
   controlsScreen.classList.add('hidden');
   endScreen.classList.add('hidden');
   if (certificateScreen) certificateScreen.classList.add('hidden');
+  if (badgesScreen) badgesScreen.classList.add('hidden');
 }
 
-function showCertificateScreen(certData) {
+function updateBadgeCountLabels() {
+  const count = badges.getUnlockedCount();
+  const total = BADGE_CATALOG.length;
+  if (campaignBadgesBtn) campaignBadgesBtn.textContent = `Badges (${count}/${total})`;
+  if (badgesSummaryPill) badgesSummaryPill.textContent = `${count} / ${total} Unlocked`;
+}
+
+function renderCertificateVariantSwitcher() {
+  if (!certVariantSwitcher || !activeCertificateData) return;
+  const unlockedSet = new Set([
+    ...badges.getUnlockedVariants(),
+    ...(Array.isArray(activeCertificateData.unlockedVariants) ? activeCertificateData.unlockedVariants : ['standard'])
+  ]);
+  unlockedSet.add('standard');
+
+  if (!unlockedSet.has(activeCertificateVariant)) {
+    activeCertificateVariant = 'standard';
+  }
+  activeCertificateData.selectedVariant = activeCertificateVariant;
+
+  const meta = getVariantMeta(activeCertificateVariant);
+  if (certSubtitleKicker) certSubtitleKicker.textContent = `${meta.shortTag.toUpperCase()} SEAL · CORPS OF KING'S RANGERS`;
+  if (certTitleHeading) certTitleHeading.textContent = meta.title;
+
+  certVariantSwitcher.innerHTML = '';
+  for (const vid of VARIANT_ORDER) {
+    const v = CERTIFICATE_VARIANTS[vid];
+    const isUnlocked = unlockedSet.has(vid);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `cert-var-btn${vid === activeCertificateVariant ? ' active' : ''}${!isUnlocked ? ' locked' : ''}`;
+    btn.disabled = !isUnlocked;
+    btn.textContent = isUnlocked ? v.label : `🔒 ${v.label}`;
+    btn.title = isUnlocked
+      ? `Preview ${v.label} certificate style`
+      : `Locked — ${BADGE_CATALOG.find((b) => b.variantId === vid)?.criteria || 'Complete special trial criteria'}`;
+    if (isUnlocked) {
+      btn.addEventListener('click', () => {
+        activeCertificateVariant = vid;
+        renderCertificateVariantSwitcher();
+        renderCertificateCanvas(certificateCanvas, activeCertificateData, activeCertificateVariant);
+        if (certCopyStatus) certCopyStatus.classList.add('hidden');
+      });
+    }
+    certVariantSwitcher.appendChild(btn);
+  }
+}
+
+function showCertificateScreen(certData, preferredVariant = null) {
   if (!certificateScreen || !certData) return;
   activeCertificateData = certData;
+  const unlocked = evaluateUnlockedVariants(certData, [
+    ...badges.getUnlockedVariants(),
+    ...(Array.isArray(certData.unlockedVariants) ? certData.unlockedVariants : [])
+  ]);
+  activeCertificateData.unlockedVariants = unlocked;
+  activeCertificateVariant =
+    preferredVariant && unlocked.includes(preferredVariant)
+      ? preferredVariant
+      : certData.selectedVariant && unlocked.includes(certData.selectedVariant)
+      ? certData.selectedVariant
+      : pickDefaultVariant(certData, unlocked);
+
   clearMapWatchdog();
   clearAllInputState();
   gameState = 'ENDED';
@@ -527,7 +611,57 @@ function showCertificateScreen(certData) {
   hideAllOverlays();
   certificateScreen.classList.remove('hidden');
   if (certCopyStatus) certCopyStatus.classList.add('hidden');
-  renderCertificateCanvas(certificateCanvas, certData);
+  renderCertificateVariantSwitcher();
+  renderCertificateCanvas(certificateCanvas, activeCertificateData, activeCertificateVariant);
+}
+
+function renderBadgesGallery() {
+  if (!badgesGridEl) return;
+  updateBadgeCountLabels();
+  badgesGridEl.innerHTML = '';
+
+  for (const b of BADGE_CATALOG) {
+    const unlocked = badges.isUnlocked(b.id);
+    const dateStr = badges.getUnlockDate(b.id);
+    const card = document.createElement('div');
+    card.className = `badge-card${unlocked ? ' unlocked' : ' locked'}`;
+
+    const canPreviewCert = Boolean(unlocked && b.variantId && campaign.lastCertificate);
+    card.innerHTML = `
+      <div class="badge-card-head">
+        <div class="badge-icon">${unlocked ? b.icon : '🔒'}</div>
+        <div class="badge-title-col">
+          <span class="badge-cat">${b.category}</span>
+          <span class="badge-title">${b.title}</span>
+        </div>
+      </div>
+      <p class="badge-criteria">${b.criteria}</p>
+      <div class="badge-foot">
+        ${
+          unlocked
+            ? `<span class="badge-date">✓ Unlocked ${dateStr || 'Earned'}</span>`
+            : `<span class="badge-locked-tag">Locked</span>`
+        }
+        ${canPreviewCert ? `<button type="button" class="badge-open-cert-btn" data-cert-variant="${b.variantId}">Preview Seal →</button>` : ''}
+      </div>
+    `;
+
+    const certBtn = card.querySelector('.badge-open-cert-btn');
+    if (certBtn) {
+      certBtn.addEventListener('click', () => {
+        showCertificateScreen(campaign.lastCertificate, b.variantId);
+      });
+    }
+    badgesGridEl.appendChild(card);
+  }
+}
+
+function openBadgesGallery(returnTo) {
+  badgesReturnState = returnTo;
+  badges.reconcileFromCampaign(campaign, MISSIONS);
+  hideAllOverlays();
+  if (badgesScreen) badgesScreen.classList.remove('hidden');
+  renderBadgesGallery();
 }
 
 function getMapMeta(id) {
@@ -1025,8 +1159,9 @@ function buildCompletionCertificateData(mission, earnedOakleaf, playersOverride 
       : bandits.alertsTriggered > 0
       ? `${bandits.alertsTriggered} Alert(s)`
       : 'RANGER';
+  const accuracyPct = stats.shotsFired > 0 ? Math.round((stats.shotsHit / stats.shotsFired) * 100) : 0;
 
-  return {
+  const baseData = {
     players,
     isCoop: isCoopRun,
     dateLabel: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -1036,10 +1171,18 @@ function buildCompletionCertificateData(mission, earnedOakleaf, playersOverride 
     earnedFinalOakleaf: Boolean(earnedOakleaf),
     banditsDown: stats.banditsDown,
     headshots: stats.headshots,
+    stealthHits: stats.stealthHits,
+    alerts: bandits.alertsTriggered || 0,
+    litByArrow: Boolean(campaign.state && campaign.state.litByArrow),
+    accuracyPct,
     stealthRating,
     clearTime: `${mins}:${secs}`,
     missionTitle: mission?.title || 'The Silver Oakleaf Trial'
   };
+  const unlockedVariants = evaluateUnlockedVariants(baseData, badges.getUnlockedVariants());
+  baseData.unlockedVariants = unlockedVariants;
+  baseData.selectedVariant = pickDefaultVariant(baseData, unlockedVariants);
+  return baseData;
 }
 
 function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, completionPlayers = null, isCoopRun = null) {
@@ -1130,11 +1273,18 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, com
   `;
   renderCampaignMenu();
 
-  if (victory && mission.isFinalEpisode) {
-    const certData = buildCompletionCertificateData(mission, earnedOakleaf, namesList, isCoopRun);
-    campaign.saveCertificateRecord(certData);
-    renderCampaignMenu();
-    showCertificateScreen(certData);
+  if (victory) {
+    if (mission.isFinalEpisode) {
+      const certData = buildCompletionCertificateData(mission, earnedOakleaf, namesList, isCoopRun);
+      badges.recordMissionCompletion(mission, world.mapId, campaign, certData, certData.unlockedVariants);
+      campaign.saveCertificateRecord(certData);
+      updateBadgeCountLabels();
+      renderCampaignMenu();
+      showCertificateScreen(certData, certData.selectedVariant);
+    } else {
+      badges.recordMissionCompletion(mission, world.mapId, campaign);
+      updateBadgeCountLabels();
+    }
   }
 }
 
@@ -1554,6 +1704,8 @@ function launchMission(index, fromRemote = false, forcedMapId = null) {
   stats.headshots = 0;
   stats.banditsDown = 0;
   stats.knivesRetrieved = 0;
+  stats.shotsFired = 0;
+  stats.shotsHit = 0;
   missionTime = 0;
   latestBanditSnapshot = null;
 
@@ -1710,6 +1862,7 @@ function performKnifeThrow() {
     return;
   }
   player.knives--;
+  stats.shotsFired++;
   player.throwCooldown = 0.34;
   player.yaw = camState.yaw + Math.PI;
   const { origin, shotDir } = computeAimRay();
@@ -1844,7 +1997,7 @@ if (endCertificateBtn) {
 
 if (certDownloadBtn) {
   certDownloadBtn.addEventListener('click', () => {
-    downloadCertificatePng(certificateCanvas, activeCertificateData || campaign.lastCertificate);
+    downloadCertificatePng(certificateCanvas, activeCertificateData || campaign.lastCertificate, activeCertificateVariant);
   });
 }
 
@@ -1852,7 +2005,7 @@ if (certCopyBtn) {
   certCopyBtn.addEventListener('click', async () => {
     const data = activeCertificateData || campaign.lastCertificate;
     if (!data) return;
-    const txt = buildCertificateSummaryText(data);
+    const txt = buildCertificateSummaryText(data, activeCertificateVariant);
     let copied = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1881,12 +2034,35 @@ if (certCopyBtn) {
   });
 }
 
+if (certBadgesBtn) {
+  certBadgesBtn.addEventListener('click', () => openBadgesGallery('CERTIFICATE'));
+}
+
 if (certMissionsBtn) {
   certMissionsBtn.addEventListener('click', openCampaignMenu);
 }
 
 if (certMenuBtn) {
   certMenuBtn.addEventListener('click', showMainMenu);
+}
+
+if (btnMainBadges) {
+  btnMainBadges.addEventListener('click', () => openBadgesGallery('MAIN_MENU'));
+}
+
+if (campaignBadgesBtn) {
+  campaignBadgesBtn.addEventListener('click', () => openBadgesGallery('CAMPAIGN_MAP'));
+}
+
+if (badgesBackBtn) {
+  badgesBackBtn.addEventListener('click', () => {
+    if (badgesReturnState === 'CAMPAIGN_MAP') openCampaignMenu();
+    else if (badgesReturnState === 'CERTIFICATE' && (activeCertificateData || campaign.lastCertificate)) {
+      showCertificateScreen(activeCertificateData || campaign.lastCertificate, activeCertificateVariant);
+    } else {
+      showMainMenu();
+    }
+  });
 }
 
 btnSingleplayer.addEventListener('click', () => {
@@ -2219,6 +2395,7 @@ if (tbtnBow) {
       player.drawTime = 0;
       if (player.arrows > 0) {
         player.arrows--;
+        stats.shotsFired++;
         campaign.recordArrowFired();
         player.yaw = camState.yaw + Math.PI;
         will.root.rotation.y = player.yaw;
@@ -2489,6 +2666,7 @@ function updatePlayer(dt) {
       player.drawTime = 0;
       if (player.arrows > 0) {
         player.arrows--;
+        stats.shotsFired++;
         campaign.recordArrowFired();
         const { origin, shotDir } = computeAimRay(true);
         will.triggerBowRelease();
@@ -3064,8 +3242,10 @@ function updateHUD(stealthInfo, missionInfo) {
   if (tbtnTug) tbtnTug.classList.toggle('active', player.mounted);
 }
 
-// --- Boot: Sync persisted progress, player name, audio, display/quality & keybindings + check ?room=CODE Co-op invite link ---
+// --- Boot: Sync persisted progress, player name, badges, audio, display/quality & keybindings + check ?room=CODE Co-op invite link ---
 selectedMissionIndex = Math.min(campaign.lastMissionIndex, campaign.unlockedCount - 1);
+badges.reconcileFromCampaign(campaign, MISSIONS);
+updateBadgeCountLabels();
 setLocalPlayerName(localPlayerName);
 applyQualitySettings(displaySettings.quality);
 syncTouchControlsVisibility();
