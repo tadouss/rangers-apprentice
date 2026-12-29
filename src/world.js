@@ -42,13 +42,71 @@ function seededRand(seed) {
   };
 }
 
+export const MAP_REGISTRY = {
+  forest: {
+    id: 'forest',
+    seed: 8412,
+    terrain: { low: 0x2d4026, mid: 0x3f5833, high: 0x4f643c, textureKey: 'ground', roughness: 0.95, heightScale: 5.5, trailColor: 0x6d583e },
+    lighting: { skyNight: 0x0c1622, skyDay: 0x95b3a7, skyDusk: 0xc97b58, baseFog: 0.011, hemiBase: 0.48, particleKind: 'leaves', particleDay: 0xd9e8b8, particleNight: 0xbef574, particleSizeDay: 0.38, particleSizeNight: 0.55 },
+    jumpLogStyle: 'forest',
+    allowsWildlife: true,
+    allowsForestFlora: true,
+    allowsWinterPines: false,
+    allowsForestClues: true
+  },
+  castle: {
+    id: 'castle',
+    seed: 5201,
+    terrain: { low: 0x4b4f52, mid: 0x63676b, high: 0x52575c, textureKey: 'cobble', roughness: 0.94, heightScale: 5.5, trailColor: 0x5c6064 },
+    lighting: { skyNight: 0x0d131c, skyDay: 0x899aa6, skyDusk: 0xb57258, baseFog: 0.0105, hemiBase: 0.5, particleKind: 'embers', particleDay: 0xd8c6a2, particleNight: 0xffa652, particleSizeDay: 0.28, particleSizeNight: 0.42 },
+    jumpLogStyle: 'stone',
+    allowsWildlife: false,
+    allowsForestFlora: false,
+    allowsWinterPines: false,
+    allowsForestClues: false
+  },
+  wargal: {
+    id: 'wargal',
+    seed: 7319,
+    terrain: { low: 0x4d463c, mid: 0x625a4d, high: 0x747068, textureKey: 'canyon', roughness: 0.96, heightScale: 10.0, trailColor: 0x6b604e },
+    lighting: { skyNight: 0x12141a, skyDay: 0xa4a99d, skyDusk: 0xc47e56, baseFog: 0.0155, hemiBase: 0.48, particleKind: 'dust', particleDay: 0xc9bfa8, particleNight: 0x9aa4ad, particleSizeDay: 0.34, particleSizeNight: 0.38 },
+    jumpLogStyle: 'canyon',
+    allowsWildlife: false,
+    allowsForestFlora: false,
+    allowsWinterPines: false,
+    allowsForestClues: false
+  },
+  skandia: {
+    id: 'skandia',
+    seed: 9104,
+    terrain: { low: 0xb6cad9, mid: 0xd7e4ee, high: 0xeef5fa, textureKey: 'snow', roughness: 0.85, heightScale: 5.5, trailColor: 0x99aec0 },
+    lighting: { skyNight: 0x122233, skyDay: 0xb9cfdf, skyDusk: 0xa87d78, baseFog: 0.0105, hemiBase: 0.62, particleKind: 'snow', particleDay: 0xf2f8ff, particleNight: 0xdceeff, particleSizeDay: 0.52, particleSizeNight: 0.52 },
+    jumpLogStyle: 'snow',
+    allowsWildlife: false,
+    allowsForestFlora: false,
+    allowsWinterPines: true,
+    allowsForestClues: false
+  },
+  outpost: {
+    id: 'outpost',
+    seed: 6428,
+    terrain: { low: 0x4c4f4c, mid: 0x60625d, high: 0x6f706a, textureKey: 'cobble', roughness: 0.93, heightScale: 5.5, trailColor: 0x685f54 },
+    lighting: { skyNight: 0x0e1621, skyDay: 0x8ea4b5, skyDusk: 0xc27954, baseFog: 0.0105, hemiBase: 0.52, particleKind: 'embers', particleDay: 0xd8cdb8, particleNight: 0xffaa56, particleSizeDay: 0.28, particleSizeNight: 0.42 },
+    jumpLogStyle: 'stone',
+    allowsWildlife: false,
+    allowsForestFlora: false,
+    allowsWinterPines: false,
+    allowsForestClues: false
+  }
+};
+
 export const MAP_CATALOG = [
   {
     id: 'forest',
     name: 'Redmont Forest',
     subtitle: 'Dense Pines & Mossy Ruins',
     description:
-      'Misty Araluen woodlands with thick pine brush, mossy stone arches, dirt trails, a raided border hamlet, and hidden bandit clearings.',
+      'Misty Araluen woodlands with thick pine brush, ferns, mossy stone arches, dirt trails, a raided border hamlet, and woodland campfires.',
     recommendedMissions: [1, 2, 3, 16, 19, 23, 27],
     accent: '#82c87e'
   },
@@ -57,7 +115,7 @@ export const MAP_CATALOG = [
     name: 'Castle Redmont',
     subtitle: 'Stone Fortress & Courtyards',
     description:
-      'High stone curtain walls, torch-lit inner courtyards, raised wooden walkways, and corner lookout towers. Blend your cloak into dark stone alcoves.',
+      'High stone curtain walls, battlements, torch-lit inner courtyards, raised wooden walkways, and corner lookout towers. Blend your cloak into dark stone alcoves.',
     recommendedMissions: [5, 11, 12, 14, 18, 20, 24, 28],
     accent: '#b4bcc8'
   },
@@ -66,7 +124,7 @@ export const MAP_CATALOG = [
     name: 'Wargal Pass',
     subtitle: 'Rocky Canyon & Ancient Ruins',
     description:
-      'Steep canyon cliff corridors, broken stone arches, boulder ledges, and thick morning valley fog with narrow ambush choke points.',
+      'Steep canyon cliff walls, broken stone arches, loose rocky scree, and thick mountain pass mist with narrow ambush choke points.',
     recommendedMissions: [6, 7, 10, 15, 21, 25],
     accent: '#d4b582'
   },
@@ -75,16 +133,16 @@ export const MAP_CATALOG = [
     name: 'Skandian Coast',
     subtitle: 'Snowy Outpost & Fjord Docks',
     description:
-      'Frosted snow-covered pines, timber coastal docks, an icy fjord watchtower, and crisp footprints pressed naturally into fresh snow.',
+      'Frosted snow-covered winter pines, timber coastal docks, icy fjord waters, and crisp footprints pressed naturally into fresh snow.',
     recommendedMissions: [8, 9, 13, 17, 22, 26],
     accent: '#9ad8f0'
   },
   {
     id: 'outpost',
     name: "Baron's Outpost",
-    subtitle: 'Border Keep & Dispatch Road',
+    subtitle: 'Border Keep & Battlements',
     description:
-      'Baron Arald’s fortified border dispatch post—wide timber palisade gates, royal blue-and-gold watchtowers, open cavalry approach roads, and shadowed ridge cover.',
+      'Baron Arald’s fortified stone border keep—crenelated battlements, wide courtyard gates, royal blue-and-gold watchtowers, and torch-lit stone cover.',
     recommendedMissions: [4, 5, 11, 23],
     accent: '#74c4f5'
   }
@@ -237,11 +295,15 @@ export class ForestWorld {
 
     this.campfires = [];
     this.deerList = [];
+    this.qualityLevel = 'high';
+    this.onBeforeMapUnmount = null;
 
-    // Two clean scene roots: envGroup (rebuilt per map) & missionGroup (rebuilt per mission)
+    // Strictly isolated per-map scene containers (100% unmounted & disposed on map switch)
     this.envGroup = new THREE.Group();
+    this.tracksGroup = new THREE.Group();
+    this.atmosphereGroup = new THREE.Group();
     this.missionGroup = new THREE.Group();
-    this.scene.add(this.envGroup, this.missionGroup);
+    this.scene.add(this.envGroup, this.tracksGroup, this.atmosphereGroup, this.missionGroup);
 
     this.missionTracks = [];
     this.missionLogs = [];
@@ -256,11 +318,52 @@ export class ForestWorld {
     this.rockslideState = null;
     this.floatingCrates = [];
     this.smokePuffs = [];
+    this.windParticles = null;
+    this.windParticlesMat = null;
+    this.rainLines = null;
 
     this._setupLighting();
-    this._buildAmbientParticles();
-    this._buildRainSystem();
     this.loadMap('forest');
+  }
+
+  _disposeGroupChildren(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      disposeObject3D(child, this.textures);
+    }
+  }
+
+  /**
+   * Unmounts & destroys 100% of meshes, props, snow/fog particles, tracks, torches,
+   * colliders, pickups, mission triggers, and external entities from the previous map.
+   */
+  unmountCurrentMap() {
+    if (typeof this.onBeforeMapUnmount === 'function') {
+      try {
+        this.onBeforeMapUnmount(this.mapId);
+      } catch (_) {}
+    }
+
+    this.clearMissionProps();
+    this._disposeGroupChildren(this.envGroup);
+    this._disposeGroupChildren(this.tracksGroup);
+    this._disposeGroupChildren(this.atmosphereGroup);
+
+    this.colliders = [];
+    this.jumpLogs = [];
+    this.stealthBushes = [];
+    this.arrowRefills = [];
+    this.worldSolidMeshes = [];
+    this.campfires = [];
+    this.deerList = [];
+    this.trackEntries = [];
+    this.dynamicTrackPool = [];
+    this.lootChest = null;
+    this.terrainMesh = null;
+    this.windParticles = null;
+    this.windParticlesMat = null;
+    this.rainLines = null;
   }
 
   _setupLighting() {
@@ -319,39 +422,24 @@ export class ForestWorld {
   }
 
   /**
-   * Rebuilds the entire 3D environment for the selected map ('forest' | 'castle' | 'wargal' | 'skandia').
+   * Unmounts 100% of the previous map and builds the selected map strictly from its self-contained MAP_REGISTRY spec.
    */
   loadMap(mapId) {
+    this.unmountCurrentMap();
+
     setActiveMapId(mapId);
     this.mapId = getActiveMapId();
+    const spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest;
 
-    this.clearMissionProps();
-    while (this.envGroup.children.length > 0) {
-      const child = this.envGroup.children[0];
-      this.envGroup.remove(child);
-      disposeObject3D(child, this.textures);
-    }
-    for (const tr of this.trackEntries) {
-      if (tr.group.parent) tr.group.parent.remove(tr.group);
-      disposeObject3D(tr.group, this.textures);
-    }
+    this.envGroup.userData.mapId = this.mapId;
+    this.tracksGroup.userData.mapId = this.mapId;
+    this.atmosphereGroup.userData.mapId = this.mapId;
+    this.missionGroup.userData.mapId = this.mapId;
 
-    this.colliders = [];
-    this.jumpLogs = [];
-    this.stealthBushes = [];
-    this.arrowRefills = [];
-    this.worldSolidMeshes = [];
-    this.campfires = [];
-    this.deerList = [];
-    this.trackEntries = [];
-    this.dynamicTrackPool = [];
-    this.lootChest = null;
+    this.rand = seededRand(spec.seed);
 
-    const seeds = { forest: 8412, castle: 5201, wargal: 7319, skandia: 9104, outpost: 6428 };
-    this.rand = seededRand(seeds[this.mapId] || 8412);
-
-    this._buildTerrain();
-    this._buildTrailRibbon();
+    this._buildTerrain(spec);
+    this._buildTrailRibbon(spec);
 
     if (this.mapId === 'castle') {
       this._buildCastleRedmontMap();
@@ -365,14 +453,17 @@ export class ForestWorld {
       this._buildForestMap();
     }
 
-    this._buildFallenLogs();
-    this._buildTrackingTrail();
-    if (this.mapId !== 'castle') {
+    this._buildFallenLogs(spec);
+    this._buildTrackingTrail(spec);
+    if (spec.allowsWildlife && this.mapId === 'forest') {
       this._buildWildlife();
     }
+    this._buildAmbientParticles(spec);
+    this._buildRainSystem();
+    this.setQualityMode(this.qualityLevel || 'high');
   }
 
-  _buildTerrain() {
+  _buildTerrain(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
     const size = 210;
     const segs = 110;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
@@ -382,33 +473,11 @@ export class ForestWorld {
     const colors = [];
     const tmp = new THREE.Color();
 
-    let cLow, cMid, cHigh, mapTex;
-    if (this.mapId === 'castle') {
-      cLow = new THREE.Color(0x4b4f52);
-      cMid = new THREE.Color(0x63676b);
-      cHigh = new THREE.Color(0x485840);
-      mapTex = this.textures.cobble;
-    } else if (this.mapId === 'wargal') {
-      cLow = new THREE.Color(0x4d463c);
-      cMid = new THREE.Color(0x625a4d);
-      cHigh = new THREE.Color(0x747068);
-      mapTex = this.textures.canyon;
-    } else if (this.mapId === 'skandia') {
-      cLow = new THREE.Color(0xb6cad9);
-      cMid = new THREE.Color(0xd7e4ee);
-      cHigh = new THREE.Color(0xeef5fa);
-      mapTex = this.textures.snow;
-    } else if (this.mapId === 'outpost') {
-      cLow = new THREE.Color(0x3a4d34);
-      cMid = new THREE.Color(0x526546);
-      cHigh = new THREE.Color(0x6b6f5c);
-      mapTex = this.textures.ground;
-    } else {
-      cLow = new THREE.Color(0x2d4026);
-      cMid = new THREE.Color(0x3f5833);
-      cHigh = new THREE.Color(0x4f643c);
-      mapTex = this.textures.ground;
-    }
+    const tp = spec.terrain;
+    const cLow = new THREE.Color(tp.low);
+    const cMid = new THREE.Color(tp.mid);
+    const cHigh = new THREE.Color(tp.high);
+    const mapTex = this.textures[tp.textureKey] || this.textures.ground;
 
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
@@ -416,7 +485,7 @@ export class ForestWorld {
       const y = getTerrainHeight(x, z);
       pos.setY(i, y);
 
-      const t = Math.max(0, Math.min(1, (y + 2.0) / (this.mapId === 'wargal' ? 10.0 : 5.5)));
+      const t = Math.max(0, Math.min(1, (y + 2.0) / tp.heightScale));
       if (t < 0.5) tmp.copy(cLow).lerp(cMid, t * 2);
       else tmp.copy(cMid).lerp(cHigh, (t - 0.5) * 2);
       colors.push(tmp.r, tmp.g, tmp.b);
@@ -427,7 +496,7 @@ export class ForestWorld {
     const mat = new THREE.MeshStandardMaterial({
       map: mapTex,
       vertexColors: true,
-      roughness: this.mapId === 'skandia' ? 0.85 : 0.95,
+      roughness: tp.roughness,
       metalness: 0.0,
       flatShading: true
     });
@@ -438,20 +507,13 @@ export class ForestWorld {
     this.worldSolidMeshes.push(this.terrainMesh);
   }
 
-  _buildTrailRibbon() {
+  _buildTrailRibbon(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
     const curve = new THREE.CatmullRomCurve3(
       RAID_TRAIL_POINTS.map((p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z) + 0.06, p.z))
     );
     this.raidCurve = curve;
 
-    const trailColors = {
-      forest: 0x6d583e,
-      castle: 0x5c6064,
-      wargal: 0x6b604e,
-      skandia: 0x99aec0,
-      outpost: 0x7a664b
-    };
-    const pathMat = flatMat(trailColors[this.mapId] || 0x6d583e, {
+    const pathMat = flatMat(spec.terrain.trailColor, {
       polygonOffset: true,
       polygonOffsetFactor: -1
     });
@@ -473,10 +535,11 @@ export class ForestWorld {
   // MAP 1: REDMONT FOREST
   // =========================================================================
   _buildForestMap() {
+    if (this.mapId !== 'forest') return;
     this._buildRaidedVillage();
     this._buildMossyRuins();
     this._buildBanditCamp();
-    this._buildPineForestAndBushes(false, 175, 72);
+    this._buildForestPinesAndFerns(175, 72);
   }
 
   // =========================================================================
@@ -667,8 +730,50 @@ export class ForestWorld {
       this.colliders.push({ x, z, r: rad * 0.92, height: rad * 1.5, kind: 'rock' });
     }
 
-    // Sparse highland pines & scrub brush alcoves
-    this._buildPineForestAndBushes(false, 78, 64);
+    // Canyon scree piles & shadowed rock cover alcoves (strictly canyon geology — NO forest pines or ferns!)
+    const screeMat = flatMat(0x5b554a);
+    const darkRockMat = flatMat(0x46423b);
+    let placedScree = 0;
+    let attempts = 0;
+    while (placedScree < 62 && attempts < 600) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 142;
+      const z = (this.rand() - 0.5) * 142;
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 11) continue;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 10) continue;
+      if (this._isNearTrail(x, z, 3.8)) continue;
+      const y = getTerrainHeight(x, z);
+      const scale = 0.8 + this.rand() * 0.85;
+      const pile = new THREE.Group();
+      pile.position.set(x, y, z);
+      for (let j = 0; j < 3; j++) {
+        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65 * scale, 0), j === 0 ? darkRockMat : screeMat);
+        stone.position.set((this.rand() - 0.5) * 0.9 * scale, 0.35 * scale, (this.rand() - 0.5) * 0.9 * scale);
+        stone.scale.set(1.2, 0.58, 1.0);
+        stone.castShadow = true;
+        pile.add(stone);
+      }
+      this.envGroup.add(pile);
+      this.stealthBushes.push({ x, z, r: 1.75 * scale });
+      placedScree++;
+    }
+
+    // Tactical canyon shadow alcoves along the pass
+    const canyonCover = [
+      [LANDMARKS.ruins.x + 3, LANDMARKS.ruins.z + 5],
+      [LANDMARKS.ruins.x - 4, LANDMARKS.ruins.z - 5],
+      [4, 2.5], [14, -3], [21, -14], [28, -22]
+    ];
+    for (const [cx, cz] of canyonCover) {
+      const cy = getTerrainHeight(cx, cz);
+      const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), darkRockMat);
+      slab.position.set(cx, cy + 0.55, cz);
+      slab.scale.set(1.4, 0.65, 1.1);
+      slab.castShadow = true;
+      this.envGroup.add(slab);
+      this.stealthBushes.push({ x: cx, z: cz, r: 2.0 });
+    }
+
     this._addCampfire(LANDMARKS.camp.x, LANDMARKS.camp.z, 1.15);
     this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
     this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
@@ -777,8 +882,8 @@ export class ForestWorld {
     this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
     this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
 
-    // Snow-covered frosted pines & snowdrifts!
-    this._buildPineForestAndBushes(true, 155, 65);
+    // Snow-covered frosted winter pines & snowdrifts (strictly Skandian winter flora!)
+    this._buildWinterPinesAndSnowdrifts(155, 65);
   }
 
   // =========================================================================
@@ -897,9 +1002,64 @@ export class ForestWorld {
       this.colliders.push({ x: sx, z: sz, r: 0.65, height: 3.4 });
     }
 
-    this._addCampfire(c.x - 2, c.z + 2, 1.1);
+    // Stone perimeter battlements, courtyard walls, and torch braziers (strictly fortress architecture — NO forest pines or snow!)
+    const darkStoneMat = flatMat(0x464a50);
+    const ringR = 72;
+    const segs = 20;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const wx = Math.cos(a) * ringR;
+      const wz = Math.sin(a) * ringR;
+      const wy = getTerrainHeight(wx, wz);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(22, 6.2, 2.4), stoneMat);
+      wall.position.set(wx, wy + 3.0, wz);
+      wall.rotation.y = -a + Math.PI / 2;
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this.envGroup.add(wall);
+      this.worldSolidMeshes.push(wall);
+
+      // Crenelated battlement merlons atop outpost walls
+      for (let m = -3; m <= 3; m += 2) {
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.5), darkStoneMat);
+        merlon.position.set(m * 2.8, 3.6, 0);
+        wall.add(merlon);
+      }
+    }
+
+    // Courtyard stone cover walls & shadowed battlements alcoves (tight colliders, zero invisible gate blockers!)
+    const outpostWalls = [
+      [-26, 20, 6.0, 3.2, 1.3, 0.72],
+      [-14, 16, 5.6, 3.0, 1.3, -0.52],
+      [4, 12, 6.4, 3.4, 1.3, 0.45],
+      [-12, -6, 6.0, 3.2, 1.3, 0.85],
+      [14, -18, 6.2, 3.2, 1.3, -0.58],
+      [24, -12, 5.8, 3.0, 1.3, 0.52]
+    ];
+    for (const [ax, az, w, h, d, yaw] of outpostWalls) {
+      const ay = getTerrainHeight(ax, az);
+      const wm = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
+      wm.position.set(ax, ay + h * 0.5 - 0.1, az);
+      wm.rotation.y = yaw;
+      wm.castShadow = true;
+      wm.receiveShadow = true;
+      this.envGroup.add(wm);
+      this.worldSolidMeshes.push(wm);
+      const halfSpan = Math.max(0, (w - d) * 0.32);
+      const tightR = Math.max(0.85, d * 0.6);
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      this.colliders.push({ x: ax - cos * halfSpan, z: az + sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
+      this.colliders.push({ x: ax + cos * halfSpan, z: az - sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
+      this.stealthBushes.push({ x: ax + Math.sin(yaw) * 1.5, z: az + Math.cos(yaw) * 1.5, r: 2.3 });
+      this.stealthBushes.push({ x: ax - Math.sin(yaw) * 1.5, z: az - Math.cos(yaw) * 1.5, r: 2.3 });
+    }
+
+    // Courtyard torch braziers & stone guard posts
+    for (const [bx, bz] of [[-18, 12], [6, 0], [20, -16], [c.x - 2, c.z + 2]]) {
+      this._addCampfire(bx, bz, 1.0);
+    }
     this._addArrowRefill(c.x - 5.5, c.z + 6.5);
-    this._buildPineForestAndBushes(false, 125, 68);
   }
 
   _isNearTrail(x, z, pad = 4.5) {
@@ -1165,13 +1325,19 @@ export class ForestWorld {
     this.arrowRefills.push({ group: g, pos: new THREE.Vector3(x, y, z), used: false });
   }
 
-  _buildFallenLogs() {
-    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.95, flatShading: true });
+  _buildFallenLogs(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
+    const style = spec.jumpLogStyle || 'forest';
+    const baseMat =
+      style === 'stone' || style === 'canyon'
+        ? new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.94, flatShading: true })
+        : new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.95, flatShading: true });
     const topMat =
-      this.mapId === 'skandia'
+      style === 'snow'
         ? flatMat(0xe5eff6)
-        : this.mapId === 'castle'
-        ? flatMat(0x6a5b48)
+        : style === 'stone'
+        ? flatMat(0x5c462e)
+        : style === 'canyon'
+        ? flatMat(0x6e6454)
         : flatMat(0x4c6b3a);
 
     const logSpecs = [
@@ -1189,8 +1355,11 @@ export class ForestWorld {
       g.position.set(s.x, y + radius * 0.72, s.z);
       g.rotation.y = s.yaw;
 
-      const logMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.9, radius * 1.05, s.len, 7), barkMat);
-      logMesh.rotation.z = Math.PI / 2;
+      const logMesh =
+        style === 'stone'
+          ? new THREE.Mesh(new THREE.BoxGeometry(s.len, radius * 1.45, radius * 1.5), baseMat)
+          : new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.9, radius * 1.05, s.len, 7), baseMat);
+      if (style !== 'stone') logMesh.rotation.z = Math.PI / 2;
       logMesh.castShadow = true;
       logMesh.receiveShadow = true;
       g.add(logMesh);
@@ -1205,22 +1374,145 @@ export class ForestWorld {
     }
   }
 
-  _buildPineForestAndBushes(snowy = false, treeTarget = 165, bushTarget = 68) {
+  /** Strictly scoped to Redmont Forest ONLY — blocked on all Castle, Outpost, Canyon, and Snow maps! */
+  _buildForestPinesAndFerns(treeTarget = 175, bushTarget = 72) {
+    if (this.mapId !== 'forest') return;
     const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.96, flatShading: true });
-    const pineMats = snowy
-      ? [flatMat(0x2d4a46), flatMat(0x365852), flatMat(0x243e3b)]
-      : [flatMat(0x28422b), flatMat(0x314d31), flatMat(0x223827), flatMat(0x3b5835)];
-    const snowCapMat = flatMat(0xe8f1f8);
-    const bushMats = snowy
-      ? [flatMat(0x405b54), flatMat(0xd5e3ed), flatMat(0x324b46)]
-      : [flatMat(0x355331), flatMat(0x416036), flatMat(0x2b4628)];
+    const pineMats = [flatMat(0x28422b), flatMat(0x314d31), flatMat(0x223827), flatMat(0x3b5835)];
+    const bushMats = [flatMat(0x355331), flatMat(0x416036), flatMat(0x2b4628)];
+    const fernMat = flatMat(0x466d37);
 
     const isClearZone = (x, z, pad = 0) => {
       if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 16 + pad) return true;
       if (Math.hypot(x - LANDMARKS.ruins.x, z - LANDMARKS.ruins.z) < 12 + pad) return true;
       if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 17 + pad) return true;
       if (Math.hypot(x - LANDMARKS.tugSpawn.x, z - LANDMARKS.tugSpawn.z) < 6) return true;
-      if (snowy && x - z > 66) return true; // Keep Skandian ocean fjord clear
+      return this._isNearTrail(x, z, 4.5 + pad);
+    };
+
+    let placedTrees = 0;
+    let attempts = 0;
+    while (placedTrees < treeTarget && attempts < 1400) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 168;
+      const z = (this.rand() - 0.5) * 168;
+      if (Math.hypot(x, z) > 84 || isClearZone(x, z, 0.5)) continue;
+
+      const y = getTerrainHeight(x, z);
+      const scale = 0.8 + this.rand() * 0.95;
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+
+      const trunkH = 3.2 * scale;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.36 * scale, trunkH, 6), barkMat);
+      trunk.position.y = trunkH * 0.5;
+      trunk.castShadow = true;
+      g.add(trunk);
+
+      const foliageMat = pineMats[Math.floor(this.rand() * pineMats.length)];
+      for (let t = 0; t < 3; t++) {
+        const coneR = (2.3 - t * 0.52) * scale;
+        const coneH = (3.4 - t * 0.45) * scale;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7), foliageMat);
+        cone.position.y = trunkH + t * (1.85 * scale) + 0.6 * scale;
+        cone.rotation.y = this.rand() * Math.PI;
+        cone.castShadow = true;
+        g.add(cone);
+      }
+
+      this.envGroup.add(g);
+      this.worldSolidMeshes.push(trunk);
+      this.colliders.push({ x, z, r: 0.65 * scale, height: trunkH + 5 * scale, kind: 'tree', canopyR: 2.8 * scale });
+      placedTrees++;
+    }
+
+    // Forest Rocks
+    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.95, flatShading: true });
+    let placedRocks = 0;
+    attempts = 0;
+    while (placedRocks < 32 && attempts < 400) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 145;
+      const z = (this.rand() - 0.5) * 145;
+      if (isClearZone(x, z, -1.5)) continue;
+      const y = getTerrainHeight(x, z);
+      const r = 0.75 + this.rand() * 0.95;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+      rock.position.set(x, y + r * 0.52, z);
+      rock.scale.set(1.15, 0.78, 0.95 + this.rand() * 0.35);
+      rock.castShadow = true;
+      this.envGroup.add(rock);
+      this.worldSolidMeshes.push(rock);
+      this.colliders.push({ x, z, r: r * 0.95, height: r * 1.1, kind: 'rock' });
+      placedRocks++;
+    }
+
+    // Forest Ferns & Stealth Brush
+    let placedBushes = 0;
+    attempts = 0;
+    while (placedBushes < bushTarget && attempts < 600) {
+      attempts++;
+      const x = (this.rand() - 0.5) * 145;
+      const z = (this.rand() - 0.5) * 145;
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 10) continue;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 9) continue;
+
+      const y = getTerrainHeight(x, z);
+      const scale = 0.9 + this.rand() * 0.75;
+      const bGroup = new THREE.Group();
+      bGroup.position.set(x, y, z);
+      const mat = bushMats[Math.floor(this.rand() * bushMats.length)];
+      for (let i = 0; i < 3; i++) {
+        const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 0), mat);
+        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.55 * scale, (this.rand() - 0.5) * 0.9 * scale);
+        blob.scale.y = 0.72;
+        blob.castShadow = true;
+        bGroup.add(blob);
+      }
+      // Woodland fern fronds around base
+      for (let f = 0; f < 4; f++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.85 * scale, 4), fernMat);
+        const fa = (f / 4) * Math.PI * 2 + this.rand() * 0.4;
+        frond.position.set(Math.cos(fa) * 0.75 * scale, 0.25 * scale, Math.sin(fa) * 0.75 * scale);
+        frond.rotation.z = Math.cos(fa) * 0.75;
+        frond.rotation.x = Math.sin(fa) * 0.75;
+        bGroup.add(frond);
+      }
+      this.envGroup.add(bGroup);
+      this.stealthBushes.push({ x, z, r: 1.45 * scale });
+      placedBushes++;
+    }
+
+    const tacticalBushes = [
+      [LANDMARKS.ruins.x + 2, LANDMARKS.ruins.z + 6],
+      [LANDMARKS.ruins.x - 4, LANDMARKS.ruins.z - 6],
+      [4, 2.5], [14, -2.5], [21, -13], [25, -24], [30, -29], [32, -44], [51, -28]
+    ];
+    for (const [bx, bz] of tacticalBushes) {
+      const by = getTerrainHeight(bx, bz);
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), bushMats[0]);
+      b.position.set(bx, by + 0.65, bz);
+      b.scale.set(1.25, 0.78, 1.25);
+      b.castShadow = true;
+      this.envGroup.add(b);
+      this.stealthBushes.push({ x: bx, z: bz, r: 1.8 });
+    }
+  }
+
+  /** Strictly scoped to Skandian Coast ONLY — frosted winter pines & snowdrifts, never green forest flora! */
+  _buildWinterPinesAndSnowdrifts(treeTarget = 155, driftTarget = 65) {
+    if (this.mapId !== 'skandia') return;
+    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.96, flatShading: true });
+    const pineMats = [flatMat(0x2d4a46), flatMat(0x365852), flatMat(0x243e3b)];
+    const snowCapMat = flatMat(0xe8f1f8);
+    const driftMats = [flatMat(0xd5e3ed), flatMat(0xc3d5e3), flatMat(0x37524c)];
+
+    const isClearZone = (x, z, pad = 0) => {
+      if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 16 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.ruins.x, z - LANDMARKS.ruins.z) < 12 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 17 + pad) return true;
+      if (Math.hypot(x - LANDMARKS.tugSpawn.x, z - LANDMARKS.tugSpawn.z) < 6) return true;
+      if (x - z > 66) return true; // Keep Skandian ocean fjord clear
       return this._isNearTrail(x, z, 4.5 + pad);
     };
 
@@ -1253,12 +1545,10 @@ export class ForestWorld {
         cone.castShadow = true;
         g.add(cone);
 
-        if (snowy) {
-          const cap = new THREE.Mesh(new THREE.ConeGeometry(coneR * 0.72, coneH * 0.42, 7), snowCapMat);
-          cap.position.y = cone.position.y + coneH * 0.31;
-          cap.rotation.y = cone.rotation.y;
-          g.add(cap);
-        }
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(coneR * 0.72, coneH * 0.42, 7), snowCapMat);
+        cap.position.y = cone.position.y + coneH * 0.31;
+        cap.rotation.y = cone.rotation.y;
+        g.add(cap);
       }
 
       this.envGroup.add(g);
@@ -1267,72 +1557,36 @@ export class ForestWorld {
       placedTrees++;
     }
 
-    // Forest Rocks
-    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.95, flatShading: true });
-    let placedRocks = 0;
+    // Snowdrifts & Frosted Spruce Cover
+    let placedDrifts = 0;
     attempts = 0;
-    while (placedRocks < 32 && attempts < 400) {
-      attempts++;
-      const x = (this.rand() - 0.5) * 145;
-      const z = (this.rand() - 0.5) * 145;
-      if (isClearZone(x, z, -1.5)) continue;
-      const y = getTerrainHeight(x, z);
-      const r = 0.75 + this.rand() * 0.95;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
-      rock.position.set(x, y + r * 0.52, z);
-      rock.scale.set(1.15, 0.78, 0.95 + this.rand() * 0.35);
-      rock.castShadow = true;
-      this.envGroup.add(rock);
-      this.worldSolidMeshes.push(rock);
-      this.colliders.push({ x, z, r: r * 0.95, height: r * 1.1, kind: 'rock' });
-      placedRocks++;
-    }
-
-    // Stealth Bushes / Frosted Spruce Cover
-    let placedBushes = 0;
-    attempts = 0;
-    while (placedBushes < bushTarget && attempts < 600) {
+    while (placedDrifts < driftTarget && attempts < 600) {
       attempts++;
       const x = (this.rand() - 0.5) * 145;
       const z = (this.rand() - 0.5) * 145;
       if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 10) continue;
       if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 9) continue;
-      if (snowy && x - z > 66) continue;
+      if (x - z > 66) continue;
 
       const y = getTerrainHeight(x, z);
       const scale = 0.9 + this.rand() * 0.75;
       const bGroup = new THREE.Group();
       bGroup.position.set(x, y, z);
-      const mat = bushMats[Math.floor(this.rand() * bushMats.length)];
+      const mat = driftMats[Math.floor(this.rand() * driftMats.length)];
       for (let i = 0; i < 3; i++) {
         const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 0), mat);
-        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.55 * scale, (this.rand() - 0.5) * 0.9 * scale);
-        blob.scale.y = 0.72;
+        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.48 * scale, (this.rand() - 0.5) * 0.9 * scale);
+        blob.scale.y = 0.62;
         blob.castShadow = true;
         bGroup.add(blob);
       }
       this.envGroup.add(bGroup);
       this.stealthBushes.push({ x, z, r: 1.45 * scale });
-      placedBushes++;
-    }
-
-    const tacticalBushes = [
-      [LANDMARKS.ruins.x + 2, LANDMARKS.ruins.z + 6],
-      [LANDMARKS.ruins.x - 4, LANDMARKS.ruins.z - 6],
-      [4, 2.5], [14, -2.5], [21, -13], [25, -24], [30, -29], [32, -44], [51, -28]
-    ];
-    for (const [bx, bz] of tacticalBushes) {
-      const by = getTerrainHeight(bx, bz);
-      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), bushMats[0]);
-      b.position.set(bx, by + 0.65, bz);
-      b.scale.set(1.25, 0.78, 1.25);
-      b.castShadow = true;
-      this.envGroup.add(b);
-      this.stealthBushes.push({ x: bx, z: bz, r: 1.8 });
+      placedDrifts++;
     }
   }
 
-  _buildTrackingTrail() {
+  _buildTrackingTrail(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
     const steps = 38;
     for (let i = 0; i < steps; i++) {
       const t = i / (steps - 1);
@@ -1344,25 +1598,31 @@ export class ForestWorld {
       const perpZ = -Math.sin(yaw) * side * 0.55;
 
       this._createTrackMarker(p.x + perpX, p.z + perpZ, yaw, i % 3 === 0 ? 'hoof' : 'boot', false);
-      if (i % 4 === 1) this._createTrackMarker(p.x - perpX * 1.4, p.z - perpZ * 1.4, yaw + 0.4, 'twig', false);
-      else if (i % 4 === 3) this._createTrackMarker(p.x + perpX * 1.6, p.z + perpZ * 1.6, yaw, 'grass', false);
+      if (spec.allowsForestClues) {
+        if (i % 4 === 1) this._createTrackMarker(p.x - perpX * 1.4, p.z - perpZ * 1.4, yaw + 0.4, 'twig', false);
+        else if (i % 4 === 3) this._createTrackMarker(p.x + perpX * 1.6, p.z + perpZ * 1.6, yaw, 'grass', false);
+      }
     }
   }
 
-  _createTrackMarker(x, z, yaw, kind = 'boot', isWildlife = false, crispInSnow = false) {
+  _createTrackMarker(x, z, yaw, kind = 'boot', isWildlife = false, crispInSnow = false, intoMissionGroup = false) {
     const y = getTerrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y + 0.08, z);
     g.rotation.y = yaw;
+    g.userData.mapId = this.mapId;
 
     const isSnowMap = this.mapId === 'skandia';
     const glowColor = isWildlife ? 0x62f2d2 : 0xf7c552;
     const baseSnowColor = 0x5c7388; // Crisp indented shadow color in snow!
     const glowMats = [];
 
-    if (kind === 'boot' || kind === 'hoof') {
+    // Prevent forest twigs/grass from ever spawning on non-forest maps
+    const safeKind = (kind === 'twig' || kind === 'grass') && this.mapId !== 'forest' ? 'boot' : kind;
+
+    if (safeKind === 'boot' || safeKind === 'hoof') {
       const mat = new THREE.MeshBasicMaterial({
-        map: kind === 'hoof' ? this.textures.hoofprint : this.textures.footprint,
+        map: safeKind === 'hoof' ? this.textures.hoofprint : this.textures.footprint,
         color: isSnowMap ? baseSnowColor : glowColor,
         transparent: true,
         opacity: isSnowMap ? (crispInSnow ? 0.62 : 0.42) : 0.14,
@@ -1370,12 +1630,12 @@ export class ForestWorld {
         polygonOffset: true,
         polygonOffsetFactor: -2
       });
-      const size = kind === 'hoof' ? 0.52 : 0.44;
+      const size = safeKind === 'hoof' ? 0.52 : 0.44;
       const decal = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
       decal.rotation.x = -Math.PI / 2;
       g.add(decal);
       glowMats.push(mat);
-    } else if (kind === 'twig') {
+    } else if (safeKind === 'twig') {
       const stickMat = new THREE.MeshStandardMaterial({ color: 0x6e5132, emissive: glowColor, emissiveIntensity: 0.0, roughness: 0.9 });
       const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.55, 4), stickMat);
       s1.rotation.z = Math.PI / 2;
@@ -1386,7 +1646,7 @@ export class ForestWorld {
       s2.position.set(0.14, 0.02, 0.06);
       g.add(s1, s2);
       glowMats.push(stickMat);
-    } else if (kind === 'grass') {
+    } else if (safeKind === 'grass') {
       const tuftMat = new THREE.MeshStandardMaterial({ color: 0x5d7a42, emissive: glowColor, emissiveIntensity: 0.0, roughness: 0.85 });
       for (let i = 0; i < 4; i++) {
         const blade = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.48, 4), tuftMat);
@@ -1410,13 +1670,14 @@ export class ForestWorld {
     mote.scale.set(0.9, 0.9, 1);
     g.add(mote);
 
-    this.scene.add(g);
+    (intoMissionGroup ? this.missionGroup : this.tracksGroup).add(g);
     const entry = {
+      mapId: this.mapId,
       group: g,
       glowMats,
       mote,
       moteMat,
-      kind,
+      kind: safeKind,
       isWildlife,
       isSnowMap,
       crispInSnow,
@@ -1437,11 +1698,12 @@ export class ForestWorld {
       const idx = this.trackEntries.indexOf(old);
       if (idx >= 0) this.trackEntries.splice(idx, 1);
     }
-    const entry = this._createTrackMarker(x, z, yaw, isWildlife ? 'hoof' : 'boot', isWildlife, crispInSnow);
+    const entry = this._createTrackMarker(x, z, yaw, isWildlife ? 'hoof' : 'boot', isWildlife, crispInSnow, false);
     this.dynamicTrackPool.push(entry);
   }
 
   _buildWildlife() {
+    if (this.mapId !== 'forest') return;
     const spawns = [
       { cx: -22, cz: -20, r: 14, antlers: true },
       { cx: 14, cz: 26, r: 12, antlers: false }
@@ -1453,6 +1715,7 @@ export class ForestWorld {
       model.root.position.set(x, getTerrainHeight(x, z), z);
       this.envGroup.add(model.root);
       this.deerList.push({
+        mapId: this.mapId,
         model,
         cx: sp.cx,
         cz: sp.cz,
@@ -1465,7 +1728,7 @@ export class ForestWorld {
     }
   }
 
-  _buildAmbientParticles() {
+  _buildAmbientParticles(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
     const count = 140;
     const geo = new THREE.BufferGeometry();
     const positions = new Float32Array(count * 3);
@@ -1477,14 +1740,14 @@ export class ForestWorld {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.windParticlesMat = new THREE.PointsMaterial({
       map: this.textures.glow,
-      color: 0xd9e8b8,
-      size: 0.42,
+      color: spec.lighting.particleDay,
+      size: spec.lighting.particleSizeDay,
       transparent: true,
       opacity: 0.55,
       depthWrite: false
     });
     this.windParticles = new THREE.Points(geo, this.windParticlesMat);
-    this.scene.add(this.windParticles);
+    this.atmosphereGroup.add(this.windParticles);
   }
 
   _buildRainSystem() {
@@ -1508,7 +1771,7 @@ export class ForestWorld {
       new THREE.LineBasicMaterial({ color: 0xaec8d6, transparent: true, opacity: 0.42 })
     );
     this.rainLines.visible = false;
-    this.scene.add(this.rainLines);
+    this.atmosphereGroup.add(this.rainLines);
   }
 
   // --- Mission Set-Piece Helpers ---
@@ -1596,13 +1859,14 @@ export class ForestWorld {
       points.map((p) => new THREE.Vector3(p.x, getTerrainHeight(p.x, p.z) + 0.08, p.z))
     );
     const steps = 28;
+    const allowForestClues = this.mapId === 'forest';
     for (let i = 0; i < steps; i++) {
       const t = i / (steps - 1);
       const p = curve.getPoint(t);
       const next = curve.getPoint(Math.min(1, t + 0.03));
       const yaw = Math.atan2(next.x - p.x, next.z - p.z);
-      const kind = i % 3 === 1 ? 'twig' : i % 4 === 2 ? 'grass' : 'boot';
-      const entry = this._createTrackMarker(p.x, p.z, yaw, kind, false, true);
+      const kind = allowForestClues ? (i % 3 === 1 ? 'twig' : i % 4 === 2 ? 'grass' : 'boot') : 'boot';
+      const entry = this._createTrackMarker(p.x, p.z, yaw, kind, false, true, true);
       this.missionTracks.push(entry);
     }
   }
@@ -2667,6 +2931,7 @@ export class ForestWorld {
   }
 
   setQualityMode(level = 'high') {
+    this.qualityLevel = level;
     const isLow = level === 'low';
     if (this.windParticles) this.windParticles.visible = !isLow;
     if (this.sunLight) {
@@ -2891,29 +3156,22 @@ export class ForestWorld {
     const dayMix = Math.max(0, Math.min(1, (sunY + 0.12) / 0.55));
     const duskMix = Math.max(0, 1 - Math.abs(sunY - 0.08) * 3.8);
 
-    const skyNight = new THREE.Color(this.mapId === 'skandia' ? 0x122233 : 0x0c1622);
-    const skyDay = new THREE.Color(
-      this.mapId === 'skandia'
-        ? 0xb9cfdf
-        : this.mapId === 'castle'
-        ? 0x899aa6
-        : this.mapId === 'wargal'
-        ? 0xa4a99d
-        : 0x95b3a7
-    );
-    const skyDusk = new THREE.Color(0xc97b58);
+    const spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest;
+    const lt = spec.lighting;
+    const skyNight = new THREE.Color(lt.skyNight);
+    const skyDay = new THREE.Color(lt.skyDay);
+    const skyDusk = new THREE.Color(lt.skyDusk);
     const skyCol = skyNight.clone().lerp(skyDay, dayMix).lerp(skyDusk, duskMix * 0.65);
 
     this.scene.background.copy(skyCol);
     this.scene.fog.color.copy(skyCol);
-    const mapBaseFog = this.mapId === 'wargal' ? 0.0155 : this.mapId === 'skandia' ? 0.0105 : 0.011;
-    this.scene.fog.density = mapBaseFog + (1 - dayMix) * 0.005 + this.senseBlend * 0.002 + this.fogBoost;
+    this.scene.fog.density = lt.baseFog + (1 - dayMix) * 0.005 + this.senseBlend * 0.002 + this.fogBoost;
 
     this.sunLight.intensity = 0.62 + dayMix * 1.1 + this.lightningFlash * 2.2;
     this.sunLight.color.setHex(
       this.lightningFlash > 0.2 ? 0xdceeff : dayMix > 0.25 ? (duskMix > 0.45 ? 0xffb370 : 0xfff0cc) : 0x90b6e8
     );
-    this.hemiLight.intensity = (this.mapId === 'skandia' ? 0.62 : 0.48) + dayMix * 0.42 + this.lightningFlash * 0.8;
+    this.hemiLight.intensity = lt.hemiBase + dayMix * 0.42 + this.lightningFlash * 0.8;
     this.starMat.opacity = Math.max(0, (0.32 - dayMix) * 2.8) * (this.weather === 'storm' ? 0.15 : 1);
 
     if (this.weather === 'storm') {
@@ -2956,30 +3214,31 @@ export class ForestWorld {
       if (tr.hidden && tr.glow) tr.glow.material.opacity = tr.triggered ? 0 : this.senseBlend * 0.85;
     }
 
-    // Wind leaves / snowflakes / fireflies
-    const posAttr = this.windParticles.geometry.attributes.position;
-    const isNight = dayMix < 0.35;
-    if (this.mapId === 'skandia') {
-      this.windParticlesMat.color.setHex(0xf2f8ff);
-      this.windParticlesMat.size = 0.52;
-    } else {
-      this.windParticlesMat.color.setHex(isNight ? 0xbef574 : 0xd9e8b8);
-      this.windParticlesMat.size = isNight ? 0.55 : 0.38;
-    }
+    // Map-isolated ambient particles (leaves/fireflies in forest, snow in skandia, embers in castle/outpost, dust in wargal)
+    if (this.windParticles && this.windParticlesMat) {
+      const posAttr = this.windParticles.geometry.attributes.position;
+      const isNight = dayMix < 0.35;
+      this.windParticlesMat.color.setHex(isNight ? lt.particleNight : lt.particleDay);
+      this.windParticlesMat.size = isNight ? lt.particleSizeNight : lt.particleSizeDay;
 
-    for (let i = 0; i < posAttr.count; i++) {
-      let px = posAttr.getX(i) + this.windDir.x * this.windStrength * dt * 1.2;
-      let py = posAttr.getY(i) + (this.mapId === 'skandia' ? -dt * 1.8 : Math.sin(elapsed * 1.8 + i) * dt * 0.35);
-      let pz = posAttr.getZ(i) + this.windDir.y * this.windStrength * dt * 1.2;
-      if (px - playerPos.x > 65) px -= 130;
-      if (px - playerPos.x < -65) px += 130;
-      if (pz - playerPos.z > 65) pz -= 130;
-      if (pz - playerPos.z < -65) pz += 130;
-      if (py < 1.2) py = 13;
-      if (py > 15) py = 2;
-      posAttr.setXYZ(i, px, py, pz);
+      const isSnow = lt.particleKind === 'snow';
+      const isEmbers = lt.particleKind === 'embers';
+      for (let i = 0; i < posAttr.count; i++) {
+        let px = posAttr.getX(i) + this.windDir.x * this.windStrength * dt * (isEmbers ? 0.6 : 1.2);
+        let py =
+          posAttr.getY(i) +
+          (isSnow ? -dt * 1.8 : isEmbers ? dt * 0.7 : Math.sin(elapsed * 1.8 + i) * dt * 0.35);
+        let pz = posAttr.getZ(i) + this.windDir.y * this.windStrength * dt * (isEmbers ? 0.6 : 1.2);
+        if (px - playerPos.x > 65) px -= 130;
+        if (px - playerPos.x < -65) px += 130;
+        if (pz - playerPos.z > 65) pz -= 130;
+        if (pz - playerPos.z < -65) pz += 130;
+        if (py < 1.2) py = 13;
+        if (py > 15) py = 2;
+        posAttr.setXYZ(i, px, py, pz);
+      }
+      posAttr.needsUpdate = true;
     }
-    posAttr.needsUpdate = true;
 
     const nightBoost = 1 + (1 - dayMix) * 0.85;
     for (const cf of this.campfires) {
@@ -3044,6 +3303,11 @@ export class ForestWorld {
     this.senseBlend += (targetSense - this.senseBlend) * Math.min(1, dt * 6);
 
     for (const tr of this.trackEntries) {
+      if (tr.mapId !== this.mapId) {
+        tr.group.visible = false;
+        continue;
+      }
+      tr.group.visible = true;
       const pulse = 0.78 + Math.sin(elapsed * 3.8 + tr.phase) * 0.22;
       if (tr.kind === 'boot' || tr.kind === 'hoof') {
         if (tr.isSnowMap) {
@@ -3061,6 +3325,7 @@ export class ForestWorld {
     }
 
     for (const d of this.deerList) {
+      if (d.mapId !== this.mapId || this.mapId !== 'forest') continue;
       const distPlayer = d.model.root.position.distanceTo(playerPos);
       if (distPlayer < 13) d.fleeTimer = 2.6;
       const mult = d.fleeTimer > 0 ? 3.4 : 1.0;

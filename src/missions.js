@@ -693,21 +693,7 @@ export class CampaignManager {
     return this.oakleafIds.has(missionId);
   }
 
-  startMission(index, player, tug, overrideMapId = null) {
-    this.activeIndex = Math.max(0, Math.min(MISSIONS.length - 1, index));
-    this.lastMissionIndex = this.activeIndex;
-    this._saveProgress();
-
-    const m = MISSIONS[this.activeIndex];
-    this.activeMission = m;
-
-    // Load the selected map (or this mission's assigned home map) BEFORE spawning mission props & actors!
-    const targetMap = normalizeMapId(overrideMapId || m.mapId || 'forest');
-    if (this.world.mapId !== targetMap || !this.world.terrainMesh) {
-      this.world.loadMap(targetMap);
-    } else {
-      this.world.clearMissionProps();
-    }
+  clearMissionActors() {
     if (this.villager) {
       this.scene.remove(this.villager.model.root);
       disposeObject3D(this.villager.model.root, this.world.textures);
@@ -731,6 +717,24 @@ export class CampaignManager {
     if (this.world.lootChest) {
       this.world.lootChest.group.visible = false;
     }
+  }
+
+  startMission(index, player, tug, overrideMapId = null) {
+    this.activeIndex = Math.max(0, Math.min(MISSIONS.length - 1, index));
+    this.lastMissionIndex = this.activeIndex;
+    this._saveProgress();
+
+    const m = MISSIONS[this.activeIndex];
+    this.activeMission = m;
+
+    // Load the selected map (or this mission's assigned home map) BEFORE spawning mission props & actors!
+    const targetMap = normalizeMapId(overrideMapId || m.mapId || 'forest');
+    if (this.world.mapId !== targetMap || !this.world.terrainMesh) {
+      this.world.loadMap(targetMap);
+    } else {
+      this.world.clearMissionProps();
+    }
+    this.clearMissionActors();
 
     this.world.timeOfDay = m.timeOfDay;
     this.world.fogBoost = m.fogBoost;
@@ -762,6 +766,7 @@ export class CampaignManager {
     }
 
     this.state = {
+      mapId: this.world.mapId,
       finished: false,
       peakVisibility: 0,
       arrowsFired: 0,
@@ -1605,10 +1610,10 @@ export class CampaignManager {
     ]);
   }
 
-  // --- Contextual Interactions ---
+  // --- Contextual Interactions (strictly filtered by activeMapId) ---
   getInteractPrompt(playerPos, interactKeyLabel = 'G') {
     const m = this.activeMission;
-    if (!m || this.state.finished) return null;
+    if (!m || this.state.finished || this.state.mapId !== this.world.mapId) return null;
 
     if (m.id === 1 && !this.state.messageFound && this.state.messageObj) {
       if (playerPos.distanceTo(this.state.messageObj.pos) < 3.4) {
@@ -1883,6 +1888,7 @@ export class CampaignManager {
   }
 
   getRemainingHighlights() {
+    if (!this.state || this.state.mapId !== this.world.mapId) return [];
     const alive = this.bandits.getAliveBandits();
     // Highlight the final 1-2 enemies on the HUD compass when players are finishing up!
     if (alive.length > 0 && alive.length <= 2) {
@@ -1909,7 +1915,8 @@ export class CampaignManager {
   }
 
   getBossState() {
-    const boss = this.bandits.bandits.find((b) => b.isBoss && b.alive);
+    if (!this.state || this.state.mapId !== this.world.mapId) return null;
+    const boss = this.bandits.getAliveBandits((b) => b.isBoss)[0];
     if (!boss) return null;
     return { name: boss.name, hp: Math.max(0, Math.ceil(boss.hp)), maxHp: boss.maxHp };
   }
@@ -1922,7 +1929,9 @@ export class CampaignManager {
 
   update(dt, elapsed, player, tug, onPlayerDamage, keyLabels = { sense: 'Q', interact: 'G' }, currentVisPct = 0, partnerState = null) {
     const m = this.activeMission;
-    if (!m || this.state.finished) return { objectives: [], waypoint: null };
+    if (!m || this.state.finished || this.state.mapId !== this.world.mapId) {
+      return { objectives: [], waypoint: null, remainingTargets: [] };
+    }
     const kSense = keyLabels.sense || 'Q';
     const kUse = keyLabels.interact || 'G';
 

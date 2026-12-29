@@ -1017,6 +1017,15 @@ const campaign = new CampaignManager(
   onMissionFail
 );
 
+// Strictly unmount 100% of enemies, projectiles, pickups, and mission actors whenever switching maps!
+world.onBeforeMapUnmount = () => {
+  weapons.reset();
+  bandits.clearAll();
+  campaign.clearMissionActors();
+  latestBanditSnapshot = null;
+  lastSyncedMissionInfo = { objectives: [], waypoint: null, remainingTargets: [] };
+};
+
 // --- Co-op WebSocket Manager ---
 const coop = new CoopManager(scene, textures, {
   onStatus(msg, isErr) {

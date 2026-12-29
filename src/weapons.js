@@ -180,11 +180,11 @@ export class WeaponSystem {
         p.mesh.rotateX(p.spin);
       }
 
-      // 0. Check shootable mission targets (e.g., Bridge Ropes & Citadel Beacons — arrows & Saxe knives both work!)
+      // 0. Check shootable mission targets (filtered by activeMapId)
       let hitMissionTarget = false;
       if (p.kind !== 'pebble' && this.world.missionShootTargets.length > 0) {
         for (const t of this.world.missionShootTargets) {
-          if (t.hit) continue;
+          if (t.hit || (t.mapId && t.mapId !== this.world.mapId)) continue;
           if (this._segmentHitsSphere(segStart, p.pos, t.pos, Math.max(1.25, t.radius))) {
             t.hit = true;
             hitMissionTarget = true;
@@ -206,7 +206,7 @@ export class WeaponSystem {
 
       if (p.kind !== 'pebble') {
         for (const b of this.bandits.bandits) {
-          if (!b.alive) continue;
+          if (!b.alive || (b.mapId && b.mapId !== this.world.mapId)) continue;
           const yOff = b.isMounted ? 0.95 : 0;
           const sc = b.isBoss ? 1.32 : 1.0;
           const headCenter = new THREE.Vector3(b.pos.x, b.pos.y + yOff + 1.74 * sc, b.pos.z);

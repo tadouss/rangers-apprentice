@@ -60,6 +60,7 @@ export class BanditManager {
       const hp = s.hp || (s.isBoss ? 320 : s.isFlanker ? 55 : s.isMounted ? 65 : 80);
 
       this.bandits.push({
+        mapId: this.world.mapId,
         name: s.name || 'Bandit',
         tag: s.tag || '',
         isArcher: Boolean(s.isArcher),
@@ -101,11 +102,16 @@ export class BanditManager {
   }
 
   /**
-   * Always reconciles hp <= 0 or fallen/out-of-bounds enemies so remaining counts can NEVER stall!
+   * Always reconciles hp <= 0, map-mismatch, or fallen/out-of-bounds enemies so remaining counts can NEVER stall!
    */
   getAliveBandits(filterFn = null) {
+    const activeMapId = this.world.mapId;
     const out = [];
     for (const b of this.bandits) {
+      if (b.mapId && b.mapId !== activeMapId) {
+        if (b.model?.root) b.model.root.visible = false;
+        continue;
+      }
       if (
         b.alive &&
         (b.hp <= 0 ||
