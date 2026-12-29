@@ -4,26 +4,27 @@ import { getTerrainHeight } from './world.js';
 
 function makeNameTag(label) {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
+  c.width = 320;
+  c.height = 68;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(10, 18, 12, 0.72)';
+  ctx.fillStyle = 'rgba(10, 18, 12, 0.78)';
   ctx.beginPath();
-  ctx.roundRect(18, 12, 220, 40, 20);
+  ctx.roundRect(14, 12, 292, 44, 22);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(156, 232, 168, 0.65)';
+  ctx.strokeStyle = 'rgba(156, 232, 168, 0.72)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
+  const safeLabel = String(label || 'Partner Ranger').trim().slice(0, 20) || 'Partner Ranger';
   ctx.fillStyle = '#e7f5df';
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 33);
+  ctx.fillText(safeLabel, 160, 35);
 
   const tex = new THREE.CanvasTexture(c);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sp.scale.set(1.85, 0.46, 1);
+  sp.scale.set(2.1, 0.46, 1);
   sp.position.set(0, 2.28, 0);
   return sp;
 }
@@ -65,13 +66,15 @@ export class CoopManager {
     this.ws = null;
     this.connected = false;
     this.peerConnected = false;
+    this.localName = 'Will';
+    this.partnerName = 'Erag';
 
     this.syncTimer = 0;
 
     // Remote partner 3D Ranger + Pony (hidden in Singleplayer)
     this.partnerRanger = createWillModel(textures);
     this.partnerPony = createTugModel(textures);
-    this.partnerTag = makeNameTag('Partner Ranger');
+    this.partnerTag = makeNameTag(this.partnerName);
     this.partnerRanger.root.add(this.partnerTag);
     this.partnerRanger.root.visible = false;
     this.partnerPony.root.visible = false;
@@ -123,6 +126,32 @@ export class CoopManager {
   getShareBaseUrl() {
     if (this.lanUrl) return this.lanUrl;
     return window.location.origin;
+  }
+
+  setLocalName(name) {
+    const clean = String(name || '').trim().slice(0, 20) || 'Will';
+    this.localName = clean;
+    if (this.connected) {
+      this.send({ type: 'player_profile', name: this.localName });
+    }
+  }
+
+  getPartnerName() {
+    return this.partnerName || 'Partner Ranger';
+  }
+
+  updatePartnerName(name) {
+    const clean = String(name || '').trim().slice(0, 20);
+    if (!clean || clean === this.partnerName) return;
+    this.partnerName = clean;
+    if (this.partnerTag) {
+      this.partnerRanger.root.remove(this.partnerTag);
+      if (this.partnerTag.material?.map) this.partnerTag.material.map.dispose();
+      if (this.partnerTag.material) this.partnerTag.material.dispose();
+    }
+    this.partnerTag = makeNameTag(this.partnerName);
+    this.partnerRanger.root.add(this.partnerTag);
+    this.callbacks.onPartnerNameChange?.(this.partnerName);
   }
 
   isCoop() {
@@ -226,13 +255,18 @@ export class CoopManager {
     switch (msg.type) {
       case 'room_ready':
         this.connected = true;
+        this.send({ type: 'player_profile', name: this.localName });
         this.callbacks.onRoomReady?.(msg.room, msg.role);
         break;
       case 'peer_joined':
         this.peerConnected = true;
         this.partnerRanger.root.visible = true;
         this.partnerPony.root.visible = true;
+        this.send({ type: 'player_profile', name: this.localName });
         this.callbacks.onPeerJoined?.();
+        break;
+      case 'player_profile':
+        if (msg.name) this.updatePartnerName(msg.name);
         break;
       case 'peer_left':
         this.peerConnected = false;
@@ -251,9 +285,11 @@ export class CoopManager {
         this.callbacks.onRemoteMissionEnd?.(msg);
         break;
       case 'peer_state':
+        if (msg.playerName) this.updatePartnerName(msg.playerName);
         this._ingestPartnerData(msg.player, msg.pony);
         break;
       case 'world_sync':
+        if (msg.hostName) this.updatePartnerName(msg.hostName);
         this._ingestPartnerData(msg.hostPlayer, msg.hostTug);
         this.callbacks.onWorldSync?.(msg);
         break;

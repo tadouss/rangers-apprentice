@@ -48,6 +48,7 @@
         <div id="tracker-title">The Vanishing Scout</div>
         <ul id="tracker-list"></ul>
         <div id="tracker-bonus" class="tracker-bonus"></div>
+        <div id="player-name-pill" class="player-name-pill">Ranger: Will</div>
         <div id="coop-hud-pill" class="hidden">Co-op · Connected</div>
       </div>
 
@@ -280,6 +281,18 @@
           Wargal Pass, Skandian Coast, and Baron's Outpost solo or in 2-player LAN Co-op.
         </p>
 
+        <div class="player-name-bar">
+          <label for="main-player-name-input" class="player-name-label">Ranger Name</label>
+          <input
+            id="main-player-name-input"
+            class="text-input player-name-input"
+            type="text"
+            maxlength="20"
+            placeholder="e.g. Will or Erag"
+            value="Will"
+          />
+        </div>
+
         <div class="mode-grid">
           <button id="btn-singleplayer" class="mode-card">
             <span class="mode-kicker">OFFLINE · SOLO</span>
@@ -338,6 +351,18 @@
           <button id="coop-back-btn" class="ghost-btn">← Main Menu</button>
         </div>
 
+        <div class="player-name-bar coop-name-bar">
+          <label for="coop-player-name-input" class="player-name-label">Your Ranger Name</label>
+          <input
+            id="coop-player-name-input"
+            class="text-input player-name-input"
+            type="text"
+            maxlength="20"
+            placeholder="e.g. Will or Erag"
+            value="Will"
+          />
+        </div>
+
         <div class="coop-columns">
           <!-- Host Panel -->
           <div class="coop-panel">
@@ -352,7 +377,7 @@
               <button id="copy-share-btn" class="ghost-btn">Copy</button>
             </div>
             <div id="host-roster" class="roster-box">
-              <div class="roster-item ready">● Player 1: You (Will — Host)</div>
+              <div id="roster-p1" class="roster-item ready">● Player 1: Will (Host)</div>
               <div id="roster-p2" class="roster-item waiting">○ Player 2: Not connected yet</div>
             </div>
             <div class="coop-map-row">
@@ -404,6 +429,18 @@
             <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (5)</button>
             <button id="unlock-all-btn" class="ghost-btn" title="Unlock all 28 missions immediately">Unlock All</button>
             <button id="campaign-main-menu-btn" class="ghost-btn">← Main Menu</button>
+          </div>
+        </div>
+
+        <div id="final-episode-bar" class="final-episode-bar">
+          <div class="final-ep-info">
+            <span class="final-ep-kicker">EPILOGUE CHAPTER</span>
+            <span id="final-episode-status" class="final-ep-status">Complete all 28 missions to unlock the Final Episode (0/28)</span>
+          </div>
+          <div class="final-ep-actions">
+            <button id="btn-final-episode-toggle" class="ghost-btn" type="button">Unlock Final Episode (Test)</button>
+            <button id="btn-play-final-episode" class="secondary-btn hidden" type="button">Play Final Episode →</button>
+            <button id="btn-view-certificate" class="secondary-btn hidden" type="button">View Certificate ✦</button>
           </div>
         </div>
 
@@ -463,6 +500,7 @@
           <button id="pause-restart-btn" class="secondary-btn">Restart Mission</button>
           <button id="pause-missions-btn" class="secondary-btn">Campaign Map</button>
           <button id="pause-main-menu-btn" class="secondary-btn danger-btn">Return to Main Menu</button>
+          <button id="pause-final-ep-btn" class="debug-skip-btn" title="Unlock &amp; launch the Final Episode to test the epilogue &amp; Ranger Certificate">Unlock / Play Final Episode</button>
           <button id="pause-skip-btn" class="debug-skip-btn" title="Singleplayer failsafe: complete current mission &amp; unlock next (Hotkey: F9)">Skip / Complete Mission (F9)</button>
         </div>
       </div>
@@ -553,6 +591,21 @@
         <div id="tab-panel-display" class="tab-panel hidden">
           <div class="audio-mute-row">
             <div>
+              <strong>Ranger Name</strong>
+              <span class="audio-sub">Displayed in HUD, Co-op rooms, and your Ranger Completion Certificate</span>
+            </div>
+            <input
+              id="settings-player-name-input"
+              class="text-input player-name-input"
+              type="text"
+              maxlength="20"
+              placeholder="e.g. Will or Erag"
+              value="Will"
+            />
+          </div>
+
+          <div class="audio-mute-row">
+            <div>
               <strong>On-Screen Touch Controls</strong>
               <span class="audio-sub">Auto shows virtual thumbstick &amp; action buttons on phones/tablets</span>
             </div>
@@ -588,10 +641,29 @@
         <p id="end-desc" class="story"></p>
         <div id="end-stats" class="stats-row"></div>
         <div class="end-actions">
+          <button id="end-certificate-btn" class="primary-btn hidden">View Ranger Certificate ✦</button>
           <button id="next-mission-btn" class="primary-btn hidden">Next Mission →</button>
           <button id="restart-btn" class="secondary-btn">Replay Mission</button>
           <button id="campaign-btn" class="secondary-btn">Campaign Map</button>
           <button id="end-main-menu-btn" class="secondary-btn">Main Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. Ranger Completion Certificate Overlay -->
+    <div id="certificate-screen" class="screen-overlay hidden">
+      <div class="overlay-card certificate-card">
+        <p class="subtitle">FINAL EPISODE COMPLETE · CORPS OF KING'S RANGERS</p>
+        <h1>Ranger Certificate of Mastery</h1>
+        <div class="cert-canvas-wrap">
+          <canvas id="certificate-canvas" class="cert-canvas" width="1400" height="980"></canvas>
+        </div>
+        <div id="cert-copy-status" class="cert-copy-status hidden"></div>
+        <div class="end-actions cert-actions">
+          <button id="cert-download-btn" class="primary-btn" type="button">Download / Save Certificate (PNG)</button>
+          <button id="cert-copy-btn" class="secondary-btn" type="button">Copy Summary</button>
+          <button id="cert-missions-btn" class="secondary-btn" type="button">Mission Log</button>
+          <button id="cert-menu-btn" class="ghost-btn" type="button">Main Menu</button>
         </div>
       </div>
     </div>

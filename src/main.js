@@ -6,15 +6,25 @@ import { ForestWorld, getTerrainHeight, LANDMARKS, MAP_CATALOG, normalizeMapId }
 import { TugHorse } from './horse.js';
 import { BanditManager } from './ai.js';
 import { WeaponSystem } from './weapons.js';
-import { CampaignManager, MISSIONS } from './missions.js';
+import { CampaignManager, MISSIONS, MAIN_CAMPAIGN_COUNT, FINAL_EPISODE_INDEX } from './missions.js';
 import { CoopManager, generateRoomCode } from './coop.js';
 import { ControlsManager, CONTROL_GROUPS, formatKeyCode } from './controls.js';
+import {
+  renderCertificateCanvas,
+  downloadCertificatePng,
+  buildCertificateSummaryText,
+  formatPlayersDisplay
+} from './certificate.js';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
 const hud = document.getElementById('hud');
 
 const mainMenuScreen = document.getElementById('main-menu-screen');
+const mainPlayerNameInput = document.getElementById('main-player-name-input');
+const coopPlayerNameInput = document.getElementById('coop-player-name-input');
+const settingsPlayerNameInput = document.getElementById('settings-player-name-input');
+const playerNamePill = document.getElementById('player-name-pill');
 const btnSingleplayer = document.getElementById('btn-singleplayer');
 const btnMultiplayer = document.getElementById('btn-multiplayer');
 const btnMainMaps = document.getElementById('btn-main-maps');
@@ -65,6 +75,7 @@ const coopBackBtn = document.getElementById('coop-back-btn');
 const hostRoomCodeEl = document.getElementById('host-room-code');
 const hostShareUrlEl = document.getElementById('host-share-url');
 const copyShareBtn = document.getElementById('copy-share-btn');
+const rosterP1El = document.getElementById('roster-p1');
 const rosterP2El = document.getElementById('roster-p2');
 const hostCreateBtn = document.getElementById('host-create-btn');
 const hostDeployBtn = document.getElementById('host-deploy-btn');
@@ -88,13 +99,28 @@ const pauseControlsBtn = document.getElementById('pause-controls-btn');
 const pauseRestartBtn = document.getElementById('pause-restart-btn');
 const pauseMissionsBtn = document.getElementById('pause-missions-btn');
 const pauseMainMenuBtn = document.getElementById('pause-main-menu-btn');
+const pauseFinalEpBtn = document.getElementById('pause-final-ep-btn');
 const pauseSkipBtn = document.getElementById('pause-skip-btn');
 
 const endScreen = document.getElementById('end-screen');
+const endCertificateBtn = document.getElementById('end-certificate-btn');
 const nextMissionBtn = document.getElementById('next-mission-btn');
 const restartBtn = document.getElementById('restart-btn');
 const campaignBtn = document.getElementById('campaign-btn');
 const endMainMenuBtn = document.getElementById('end-main-menu-btn');
+
+const certificateScreen = document.getElementById('certificate-screen');
+const certificateCanvas = document.getElementById('certificate-canvas');
+const certCopyStatus = document.getElementById('cert-copy-status');
+const certDownloadBtn = document.getElementById('cert-download-btn');
+const certCopyBtn = document.getElementById('cert-copy-btn');
+const certMissionsBtn = document.getElementById('cert-missions-btn');
+const certMenuBtn = document.getElementById('cert-menu-btn');
+
+const finalEpisodeStatusEl = document.getElementById('final-episode-status');
+const btnFinalEpisodeToggle = document.getElementById('btn-final-episode-toggle');
+const btnPlayFinalEpisode = document.getElementById('btn-play-final-episode');
+const btnViewCertificate = document.getElementById('btn-view-certificate');
 
 const missionGrid = document.getElementById('mission-grid');
 const oakleafSummaryEl = document.getElementById('oakleaf-summary');
@@ -246,6 +272,47 @@ let pausedRenderedOnce = false;
 let draftHostCode = generateRoomCode();
 let lastSyncedMissionInfo = { objectives: [], waypoint: null };
 let latestBanditSnapshot = null;
+
+// --- Player Profile Name (persisted in localStorage & synced in Co-op) ---
+const PLAYER_NAME_STORAGE_KEY = 'rangers_apprentice_player_name_v1';
+function loadPlayerName() {
+  try {
+    const raw = localStorage.getItem(PLAYER_NAME_STORAGE_KEY);
+    const clean = String(raw || '').trim().slice(0, 20);
+    if (clean) return clean;
+  } catch (_) {}
+  return 'Will';
+}
+let localPlayerName = loadPlayerName();
+let activeCertificateData = null;
+
+function setLocalPlayerName(rawName, sourceEl = null) {
+  const trimmed = String(rawName || '').trim().slice(0, 20);
+  localPlayerName = trimmed || 'Will';
+  try {
+    localStorage.setItem(PLAYER_NAME_STORAGE_KEY, localPlayerName);
+  } catch (_) {}
+  for (const inp of [mainPlayerNameInput, coopPlayerNameInput, settingsPlayerNameInput]) {
+    if (inp && inp !== sourceEl) inp.value = localPlayerName;
+  }
+  if (playerNamePill) playerNamePill.textContent = `Ranger: ${localPlayerName}`;
+  if (typeof coop !== 'undefined' && coop) {
+    coop.setLocalName(localPlayerName);
+  }
+  updateLobbyRosterNames();
+}
+
+function updateLobbyRosterNames() {
+  if (rosterP1El) {
+    rosterP1El.textContent = `● Player 1: ${localPlayerName} (Host)`;
+  }
+  if (rosterP2El && typeof coop !== 'undefined' && coop) {
+    rosterP2El.textContent = coop.peerConnected
+      ? `● Player 2: ${coop.getPartnerName()} (Connected!)`
+      : '○ Player 2: Waiting for partner to join...';
+    rosterP2El.className = coop.peerConnected ? 'roster-item ready' : 'roster-item waiting';
+  }
+}
 
 // --- Display / Quality / Touch Settings & Watchdog State ---
 const DISPLAY_STORAGE_KEY = 'rangers_apprentice_display_v1';
@@ -445,6 +512,22 @@ function hideAllOverlays() {
   pauseScreen.classList.add('hidden');
   controlsScreen.classList.add('hidden');
   endScreen.classList.add('hidden');
+  if (certificateScreen) certificateScreen.classList.add('hidden');
+}
+
+function showCertificateScreen(certData) {
+  if (!certificateScreen || !certData) return;
+  activeCertificateData = certData;
+  clearMapWatchdog();
+  clearAllInputState();
+  gameState = 'ENDED';
+  syncTouchControlsVisibility();
+  document.exitPointerLock?.();
+  hud.classList.add('hidden');
+  hideAllOverlays();
+  certificateScreen.classList.remove('hidden');
+  if (certCopyStatus) certCopyStatus.classList.add('hidden');
+  renderCertificateCanvas(certificateCanvas, certData);
 }
 
 function getMapMeta(id) {
@@ -870,10 +953,7 @@ async function openCoopLobby(prefillRoom = '') {
   const hosting = coop.isHost() && coop.connected;
   hostCreateBtn.classList.toggle('hidden', hosting);
   hostDeployBtn.classList.toggle('hidden', !hosting);
-  rosterP2El.textContent = coop.peerConnected
-    ? '● Player 2: Partner Ranger Connected!'
-    : '○ Player 2: Waiting for partner to join...';
-  rosterP2El.className = coop.peerConnected ? 'roster-item ready' : 'roster-item waiting';
+  updateLobbyRosterNames();
 }
 
 function openCampaignMenu() {
@@ -884,9 +964,10 @@ function openCampaignMenu() {
   overlayScreen.classList.remove('hidden');
 
   if (coop.isHost()) {
-    campaignModeSubtitle.textContent = `CO-OP MISSION LOG (ROOM ${coop.roomCode}) · ${coop.peerConnected ? '2/2 RANGERS READY' : 'WAITING FOR PARTNER'}`;
+    const names = coop.peerConnected ? `${localPlayerName} & ${coop.getPartnerName()}` : localPlayerName;
+    campaignModeSubtitle.textContent = `CO-OP MISSION LOG (ROOM ${coop.roomCode}) · ${names}`;
   } else {
-    campaignModeSubtitle.textContent = `SINGLEPLAYER MISSION LOG · ${campaign.completedIds.size}/${MISSIONS.length} COMPLETED`;
+    campaignModeSubtitle.textContent = `SINGLEPLAYER MISSION LOG (${localPlayerName}) · ${campaign.getMainCampaignCompletedCount()}/${MAIN_CAMPAIGN_COUNT} COMPLETED`;
   }
   renderCampaignMenu();
 }
@@ -910,6 +991,7 @@ function openPauseMenu() {
   const canControlMission = !coop.isGuest();
   pauseRestartBtn.classList.toggle('hidden', !canControlMission);
   pauseMissionsBtn.classList.toggle('hidden', !canControlMission);
+  if (pauseFinalEpBtn) pauseFinalEpBtn.classList.toggle('hidden', !canControlMission);
   pauseSkipBtn.classList.toggle('hidden', coop.isCoop());
 }
 
@@ -924,7 +1006,41 @@ function resumeFromPause() {
 }
 
 // --- Mission End Handlers ---
-function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
+function buildCompletionCertificateData(mission, earnedOakleaf, playersOverride = null, isCoopOverride = null) {
+  const isCoopRun = typeof isCoopOverride === 'boolean' ? isCoopOverride : coop.isCoop();
+  const players =
+    Array.isArray(playersOverride) && playersOverride.length > 0
+      ? playersOverride
+      : isCoopRun
+      ? [localPlayerName, coop.getPartnerName()]
+      : [localPlayerName];
+  const mins = Math.floor(missionTime / 60);
+  const secs = Math.floor(missionTime % 60).toString().padStart(2, '0');
+  const peakVis = campaign.state ? campaign.state.peakVisibility || 0 : 0;
+  const stealthRating =
+    bandits.alertsTriggered === 0 && peakVis < 100
+      ? 'GHOST'
+      : bandits.alertsTriggered > 0
+      ? `${bandits.alertsTriggered} Alert(s)`
+      : 'RANGER';
+
+  return {
+    players,
+    isCoop: isCoopRun,
+    dateLabel: new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
+    completedCampaign: campaign.getMainCampaignCompletedCount(),
+    totalCampaign: MAIN_CAMPAIGN_COUNT,
+    oakleaves: campaign.oakleafIds.size,
+    earnedFinalOakleaf: Boolean(earnedOakleaf),
+    banditsDown: stats.banditsDown,
+    headshots: stats.headshots,
+    stealthRating,
+    clearTime: `${mins}:${secs}`,
+    missionTitle: mission?.title || 'The Silver Oakleaf Trial'
+  };
+}
+
+function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, completionPlayers = null, isCoopRun = null) {
   clearMapWatchdog();
   clearAllInputState();
   gameState = 'ENDED';
@@ -937,7 +1053,15 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
   hideAllOverlays();
   endScreen.classList.remove('hidden');
 
-  endKicker.textContent = `${mission.code.toUpperCase()} · ${victory ? 'MISSION COMPLETE' : 'MISSION FAILED'}`;
+  const namesList =
+    Array.isArray(completionPlayers) && completionPlayers.length > 0
+      ? completionPlayers
+      : coop.isCoop()
+      ? [localPlayerName, coop.getPartnerName()]
+      : [localPlayerName];
+  const namesStr = formatPlayersDisplay(namesList);
+
+  endKicker.textContent = `${mission.code.toUpperCase()} · ${victory ? 'MISSION COMPLETE' : 'MISSION FAILED'} · ${namesStr.toUpperCase()}`;
   endTitle.textContent = mission.title;
   endDesc.textContent = summaryText;
 
@@ -952,17 +1076,31 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
     oakleafAwardEl.classList.add('hidden');
   }
 
+  if (endCertificateBtn) {
+    endCertificateBtn.classList.toggle('hidden', !(victory && mission.isFinalEpisode));
+  }
+
   if (victory) {
-    const nextIdx = mission.id;
-    if (nextIdx < MISSIONS.length) {
-      const nextM = MISSIONS[nextIdx];
-      unlockBanner.textContent = `UNLOCKED: ${nextM.code.toUpperCase()} — ${nextM.title.toUpperCase()}`;
+    if (mission.isFinalEpisode) {
+      unlockBanner.textContent = `FINAL EPISODE COMPLETE — RANGER CERTIFICATE AWARDED TO ${namesStr.toUpperCase()}!`;
+      unlockBanner.classList.remove('hidden');
+      nextMissionBtn.classList.add('hidden');
+    } else if (mission.id < MAIN_CAMPAIGN_COUNT) {
+      const nextM = MISSIONS[mission.id];
+      unlockBanner.textContent = `NEXT MISSION READY: ${nextM.code.toUpperCase()} — ${nextM.title.toUpperCase()}`;
       unlockBanner.classList.remove('hidden');
       nextMissionBtn.textContent = `Next: ${nextM.code} →`;
       nextMissionBtn.classList.toggle('hidden', !canControl);
-      selectedMissionIndex = nextIdx;
+      selectedMissionIndex = mission.id;
+    } else if (campaign.isFinalEpisodeUnlocked()) {
+      const finalM = MISSIONS[FINAL_EPISODE_INDEX];
+      unlockBanner.textContent = `FINAL EPISODE UNLOCKED: ${finalM.title.toUpperCase()}!`;
+      unlockBanner.classList.remove('hidden');
+      nextMissionBtn.textContent = 'Play Final Episode →';
+      nextMissionBtn.classList.toggle('hidden', !canControl);
+      selectedMissionIndex = FINAL_EPISODE_INDEX;
     } else {
-      unlockBanner.textContent = '28-MISSION CAMPAIGN COMPLETE — CROWN OF REDMONT & ALL OF ARALUEN SECURED!';
+      unlockBanner.textContent = `CAMPAIGN PROGRESS: ${campaign.getMainCampaignCompletedCount()}/${MAIN_CAMPAIGN_COUNT} MISSIONS COMPLETED`;
       unlockBanner.classList.remove('hidden');
       nextMissionBtn.classList.add('hidden');
     }
@@ -989,22 +1127,49 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
     <div class="stat-chip"><b>${mins}:${secs}</b><span>Time</span></div>
   `;
   renderCampaignMenu();
+
+  if (victory && mission.isFinalEpisode) {
+    const certData = buildCompletionCertificateData(mission, earnedOakleaf, namesList, isCoopRun);
+    campaign.saveCertificateRecord(certData);
+    renderCampaignMenu();
+    showCertificateScreen(certData);
+  }
 }
 
 function onMissionComplete(mission, summaryText) {
   const earnedOakleaf = campaign.evaluateBonusObjective(stats);
   campaign.markCompleted(mission.id, earnedOakleaf);
+  const isCoopRun = coop.isCoop();
+  const players = isCoopRun ? [localPlayerName, coop.getPartnerName()] : [localPlayerName];
   if (coop.isHost()) {
-    coop.send({ type: 'mission_end', victory: true, missionId: mission.id, summaryText, earnedOakleaf });
+    coop.send({
+      type: 'mission_end',
+      victory: true,
+      missionId: mission.id,
+      summaryText,
+      earnedOakleaf,
+      players,
+      isCoop: true
+    });
   }
-  showEndBanner(true, mission, summaryText, earnedOakleaf);
+  showEndBanner(true, mission, summaryText, earnedOakleaf, players, isCoopRun);
 }
 
 function onMissionFail(mission, reasonText) {
+  const isCoopRun = coop.isCoop();
+  const players = isCoopRun ? [localPlayerName, coop.getPartnerName()] : [localPlayerName];
   if (coop.isHost()) {
-    coop.send({ type: 'mission_end', victory: false, missionId: mission.id, summaryText: reasonText, earnedOakleaf: false });
+    coop.send({
+      type: 'mission_end',
+      victory: false,
+      missionId: mission.id,
+      summaryText: reasonText,
+      earnedOakleaf: false,
+      players,
+      isCoop: true
+    });
   }
-  showEndBanner(false, mission, reasonText, false);
+  showEndBanner(false, mission, reasonText, false, players, isCoopRun);
 }
 
 const campaign = new CampaignManager(
@@ -1051,25 +1216,31 @@ const coop = new CoopManager(scene, textures, {
     }
   },
   onPeerJoined() {
-    rosterP2El.textContent = '● Player 2: Partner Ranger Connected!';
-    rosterP2El.className = 'roster-item ready';
+    updateLobbyRosterNames();
     if (coop.isHost()) {
-      setCoopStatus(`Partner Ranger joined Room ${coop.roomCode}! Click "Choose Mission →" to deploy together.`, false);
+      setCoopStatus(`${coop.getPartnerName()} joined Room ${coop.roomCode}! Click "Choose Mission →" to deploy together.`, false);
       if (gameState === 'PLAYING') {
-        pushFeed('Partner Ranger joined your mission!', 'sense');
+        pushFeed(`${coop.getPartnerName()} joined your mission!`, 'sense');
         coop.send({ type: 'start_mission', missionIndex: campaign.activeIndex, mapId: world.mapId });
       } else if (gameState === 'CAMPAIGN_MAP') {
-        campaignModeSubtitle.textContent = `CO-OP HOST (ROOM ${coop.roomCode}) · 2/2 RANGERS READY`;
+        campaignModeSubtitle.textContent = `CO-OP HOST (ROOM ${coop.roomCode}) · ${localPlayerName} & ${coop.getPartnerName()}`;
       }
     } else {
-      setCoopStatus(`Connected to Host in Room ${coop.roomCode}! Waiting for Host to launch a mission...`, false);
+      setCoopStatus(`Connected to ${coop.getPartnerName()} in Room ${coop.roomCode}! Waiting for Host to launch a mission...`, false);
+    }
+  },
+  onPartnerNameChange(newName) {
+    updateLobbyRosterNames();
+    if (gameState === 'PLAYING') {
+      pushFeed(`Partner Ranger identified: ${newName}`, 'sense');
+    } else if (gameState === 'CAMPAIGN_MAP' && coop.isHost()) {
+      campaignModeSubtitle.textContent = `CO-OP HOST (ROOM ${coop.roomCode}) · ${localPlayerName} & ${newName}`;
     }
   },
   onPeerLeft() {
-    rosterP2El.textContent = '○ Player 2: Disconnected';
-    rosterP2El.className = 'roster-item waiting';
+    updateLobbyRosterNames();
     if (gameState === 'PLAYING') {
-      pushFeed('Partner Ranger disconnected from Co-op room.', 'warn');
+      pushFeed(`${coop.getPartnerName()} disconnected from Co-op room.`, 'warn');
     } else {
       setCoopStatus('Partner disconnected from the room.', true);
     }
@@ -1085,7 +1256,8 @@ const coop = new CoopManager(scene, textures, {
   onRemoteMissionEnd(msg) {
     const m = MISSIONS.find((x) => x.id === msg.missionId) || campaign.activeMission;
     if (msg.victory) campaign.markCompleted(m.id, Boolean(msg.earnedOakleaf));
-    showEndBanner(Boolean(msg.victory), m, msg.summaryText || '', Boolean(msg.earnedOakleaf));
+    const players = Array.isArray(msg.players) && msg.players.length > 0 ? msg.players : [coop.getPartnerName(), localPlayerName];
+    showEndBanner(Boolean(msg.victory), m, msg.summaryText || '', Boolean(msg.earnedOakleaf), players, true);
   },
   onWorldSync(msg) {
     if (!coop.isGuest()) return;
@@ -1245,17 +1417,37 @@ const coop = new CoopManager(scene, textures, {
   }
 });
 
-// --- 12-Mission Log Renderer (with Golden Oakleaves & Replay Support) ---
+// --- Mission Log & Final Episode Renderer (with Golden Oakleaves & Replay Support) ---
 function renderCampaignMenu() {
   missionGrid.innerHTML = '';
   oakleafSummaryEl.textContent = `✦ ${campaign.oakleafIds.size}/${MISSIONS.length} Oakleaves`;
+
+  const mainDone = campaign.getMainCampaignCompletedCount();
+  const finalUnlocked = campaign.isFinalEpisodeUnlocked();
+  if (finalEpisodeStatusEl) {
+    finalEpisodeStatusEl.textContent = finalUnlocked
+      ? `✦ Final Episode Unlocked — The Silver Oakleaf Trial (${mainDone}/${MAIN_CAMPAIGN_COUNT} campaign cleared)`
+      : `Complete all ${MAIN_CAMPAIGN_COUNT} missions to unlock the Final Episode (${mainDone}/${MAIN_CAMPAIGN_COUNT})`;
+  }
+  if (btnFinalEpisodeToggle) {
+    btnFinalEpisodeToggle.textContent = campaign.finalEpisodeTestUnlocked
+      ? 'Disable Test Unlock'
+      : 'Unlock Final Episode (Test)';
+    btnFinalEpisodeToggle.classList.toggle('hidden', mainDone >= MAIN_CAMPAIGN_COUNT);
+  }
+  if (btnPlayFinalEpisode) {
+    btnPlayFinalEpisode.classList.toggle('hidden', !finalUnlocked);
+  }
+  if (btnViewCertificate) {
+    btnViewCertificate.classList.toggle('hidden', !campaign.lastCertificate);
+  }
 
   MISSIONS.forEach((m, idx) => {
     const unlocked = campaign.isUnlocked(idx);
     const done = campaign.completedIds.has(m.id);
     const oak = campaign.hasOakleaf(m.id);
     const card = document.createElement('div');
-    card.className = `mission-card${idx === selectedMissionIndex ? ' selected' : ''}${!unlocked ? ' locked' : ''}`;
+    card.className = `mission-card${m.isFinalEpisode ? ' final-episode' : ''}${idx === selectedMissionIndex ? ' selected' : ''}${!unlocked ? ' locked' : ''}`;
     card.dataset.index = String(idx);
 
     const badge = done
@@ -1609,6 +1801,92 @@ function tryInteract() {
 }
 
 // --- UI Button Wiring ---
+for (const inp of [mainPlayerNameInput, coopPlayerNameInput, settingsPlayerNameInput]) {
+  if (!inp) continue;
+  inp.value = localPlayerName;
+  inp.addEventListener('input', (e) => {
+    setLocalPlayerName(e.target.value, inp);
+  });
+}
+
+if (btnFinalEpisodeToggle) {
+  btnFinalEpisodeToggle.addEventListener('click', () => {
+    const on = campaign.toggleFinalEpisodeTestUnlock();
+    if (on && FINAL_EPISODE_INDEX >= 0) {
+      selectedMissionIndex = FINAL_EPISODE_INDEX;
+    } else if (!campaign.isUnlocked(selectedMissionIndex)) {
+      selectedMissionIndex = 0;
+    }
+    renderCampaignMenu();
+  });
+}
+
+if (btnPlayFinalEpisode) {
+  btnPlayFinalEpisode.addEventListener('click', () => {
+    if (!campaign.isFinalEpisodeUnlocked() || FINAL_EPISODE_INDEX < 0) return;
+    showHaltBriefing(FINAL_EPISODE_INDEX);
+  });
+}
+
+if (btnViewCertificate) {
+  btnViewCertificate.addEventListener('click', () => {
+    if (campaign.lastCertificate) showCertificateScreen(campaign.lastCertificate);
+  });
+}
+
+if (endCertificateBtn) {
+  endCertificateBtn.addEventListener('click', () => {
+    if (campaign.lastCertificate) showCertificateScreen(campaign.lastCertificate);
+  });
+}
+
+if (certDownloadBtn) {
+  certDownloadBtn.addEventListener('click', () => {
+    downloadCertificatePng(certificateCanvas, activeCertificateData || campaign.lastCertificate);
+  });
+}
+
+if (certCopyBtn) {
+  certCopyBtn.addEventListener('click', async () => {
+    const data = activeCertificateData || campaign.lastCertificate;
+    if (!data) return;
+    const txt = buildCertificateSummaryText(data);
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(txt);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch (_) {}
+      ta.remove();
+    }
+    if (certCopyStatus) {
+      certCopyStatus.textContent = copied
+        ? 'Certificate summary copied to clipboard!'
+        : 'Copy unavailable in this browser — use Download PNG above.';
+      certCopyStatus.classList.remove('hidden');
+    }
+  });
+}
+
+if (certMissionsBtn) {
+  certMissionsBtn.addEventListener('click', openCampaignMenu);
+}
+
+if (certMenuBtn) {
+  certMenuBtn.addEventListener('click', showMainMenu);
+}
+
 btnSingleplayer.addEventListener('click', () => {
   coop.disconnect();
   openCampaignMenu();
@@ -1797,6 +2075,16 @@ pauseControlsBtn.addEventListener('click', () => openControlsScreen('PAUSED', 'c
 pauseRestartBtn.addEventListener('click', () => launchMission(campaign.activeIndex));
 pauseMissionsBtn.addEventListener('click', openCampaignMenu);
 pauseMainMenuBtn.addEventListener('click', showMainMenu);
+if (pauseFinalEpBtn) {
+  pauseFinalEpBtn.addEventListener('click', () => {
+    if (coop.isGuest() || FINAL_EPISODE_INDEX < 0) return;
+    if (!campaign.isFinalEpisodeUnlocked()) {
+      campaign.toggleFinalEpisodeTestUnlock();
+    }
+    pauseScreen.classList.add('hidden');
+    launchMission(FINAL_EPISODE_INDEX);
+  });
+}
 pauseSkipBtn.addEventListener('click', () => {
   if (coop.isCoop()) return;
   pauseScreen.classList.add('hidden');
@@ -2460,6 +2748,7 @@ function sendCoopTick(dt, stealthInfo, missionInfo) {
     });
     coop.send({
       type: 'world_sync',
+      hostName: localPlayerName,
       hostPlayer: myPlayer,
       hostTug: myTug,
       timeOfDay: +world.timeOfDay.toFixed(4),
@@ -2542,6 +2831,7 @@ function sendCoopTick(dt, stealthInfo, missionInfo) {
   } else if (coop.isGuest()) {
     coop.send({
       type: 'peer_state',
+      playerName: localPlayerName,
       player: myPlayer,
       pony: myTug
     });
@@ -2601,12 +2891,18 @@ function updateHUD(stealthInfo, missionInfo) {
     : 0;
   stealthVignette.style.opacity = vignetteStrength.toFixed(2);
 
-  // Co-op HUD pill
+  // Player Name & Co-op HUD pills
   if (coop.isCoop()) {
+    if (playerNamePill) playerNamePill.classList.add('hidden');
     coopHudPill.classList.remove('hidden');
-    coopHudPill.textContent = `Co-op ${coop.roomCode} · ${coop.peerConnected ? 'Partner Online' : 'Waiting...'}`;
+    const duo = coop.peerConnected ? `${localPlayerName} & ${coop.getPartnerName()}` : `${localPlayerName} · Waiting...`;
+    coopHudPill.textContent = `Co-op ${coop.roomCode} · ${duo}`;
   } else {
     coopHudPill.classList.add('hidden');
+    if (playerNamePill) {
+      playerNamePill.classList.remove('hidden');
+      playerNamePill.textContent = `Ranger: ${localPlayerName}`;
+    }
   }
 
   // Minimal Objective Tracker (cached so DOM only updates when objective text/state changes!)
@@ -2758,8 +3054,9 @@ function updateHUD(stealthInfo, missionInfo) {
   if (tbtnTug) tbtnTug.classList.toggle('active', player.mounted);
 }
 
-// --- Boot: Sync persisted progress, audio, display/quality & keybindings + check ?room=CODE Co-op invite link ---
+// --- Boot: Sync persisted progress, player name, audio, display/quality & keybindings + check ?room=CODE Co-op invite link ---
 selectedMissionIndex = Math.min(campaign.lastMissionIndex, campaign.unlockedCount - 1);
+setLocalPlayerName(localPlayerName);
 applyQualitySettings(displaySettings.quality);
 syncTouchControlsVisibility();
 syncAudioControlsUI();

@@ -600,8 +600,34 @@ export const MISSIONS = [
     tugPos: { x: -25, z: 33 },
     arrows: 36,
     knives: 6
+  },
+  // --- FINAL EPISODE (UNLOCKED UPON COMPLETING ALL 28 CAMPAIGN MISSIONS OR VIA TEST UNLOCK TOGGLE) ---
+  {
+    id: 29,
+    code: 'Final Episode',
+    title: 'The Silver Oakleaf Trial',
+    tag: 'Grand Epilogue · Castle Redmont',
+    isFinalEpisode: true,
+    mapId: 'castle',
+    weather: 'clear',
+    haltBriefing:
+      '“Every fief from Redmont Forest to the Skandian Coast owes you a debt. Light the three Oakleaf Ceremony Braziers in Castle Redmont’s courtyard, break the final Shadow Remnant assault, and claim your Silver Oakleaf Certificate.”',
+    summary:
+      'Final Episode at Castle Redmont: (1) Light all 3 Oakleaf Ceremony Braziers [{interact}] or with your Longbow while repelling Shadow Assassins, then (2) defeat the Remnant Champion to earn your official Ranger Completion Certificate.',
+    bonusLabel: 'Light at least 1 ceremony brazier with your Longbow & land 2+ headshots',
+    timeOfDay: 0.29,
+    fogBoost: 0.001,
+    windBoost: 0.9,
+    startMounted: false,
+    startPos: { x: -28, z: 28, yaw: 2.32, camYaw: -0.82 },
+    tugPos: { x: -22, z: 32 },
+    arrows: 36,
+    knives: 6
   }
 ];
+
+export const MAIN_CAMPAIGN_COUNT = MISSIONS.filter((m) => !m.isFinalEpisode).length;
+export const FINAL_EPISODE_INDEX = MISSIONS.findIndex((m) => m.isFinalEpisode);
 
 export class CampaignManager {
   constructor(scene, world, bandits, sound, onFeed, onMissionComplete, onMissionFail) {
@@ -613,9 +639,11 @@ export class CampaignManager {
     this.onMissionComplete = onMissionComplete;
     this.onMissionFail = onMissionFail;
 
-    this.unlockedCount = MISSIONS.length; // All 28 missions & all 5 maps directly accessible!
+    this.unlockedCount = MAIN_CAMPAIGN_COUNT; // All 28 campaign missions directly accessible; Final Episode unlocks on completion or test toggle
     this.completedIds = new Set();
     this.oakleafIds = new Set(); // Missions where Optional Bonus Objective was earned!
+    this.finalEpisodeTestUnlocked = false;
+    this.lastCertificate = null;
     this.lastMissionIndex = 0;
     this._loadProgress();
 
@@ -638,13 +666,19 @@ export class CampaignManager {
       if (raw) {
         const data = JSON.parse(raw);
         if (typeof data.unlockedCount === 'number') {
-          this.unlockedCount = Math.max(MISSIONS.length, Math.min(MISSIONS.length, data.unlockedCount));
+          this.unlockedCount = Math.max(MAIN_CAMPAIGN_COUNT, Math.min(MISSIONS.length, data.unlockedCount));
         }
         if (Array.isArray(data.completedIds)) {
           this.completedIds = new Set(data.completedIds);
         }
         if (Array.isArray(data.oakleafIds)) {
           this.oakleafIds = new Set(data.oakleafIds);
+        }
+        if (typeof data.finalEpisodeTestUnlocked === 'boolean') {
+          this.finalEpisodeTestUnlocked = data.finalEpisodeTestUnlocked;
+        }
+        if (data.lastCertificate && typeof data.lastCertificate === 'object') {
+          this.lastCertificate = data.lastCertificate;
         }
         if (typeof data.lastMissionIndex === 'number') {
           this.lastMissionIndex = Math.max(0, Math.min(MISSIONS.length - 1, data.lastMissionIndex));
@@ -661,14 +695,43 @@ export class CampaignManager {
           unlockedCount: this.unlockedCount,
           completedIds: Array.from(this.completedIds),
           oakleafIds: Array.from(this.oakleafIds),
+          finalEpisodeTestUnlocked: this.finalEpisodeTestUnlocked,
+          lastCertificate: this.lastCertificate,
           lastMissionIndex: this.lastMissionIndex
         })
       );
     } catch (_) {}
   }
 
+  getMainCampaignCompletedCount() {
+    let n = 0;
+    for (const m of MISSIONS) {
+      if (!m.isFinalEpisode && this.completedIds.has(m.id)) n++;
+    }
+    return n;
+  }
+
+  isFinalEpisodeUnlocked() {
+    return this.finalEpisodeTestUnlocked || this.getMainCampaignCompletedCount() >= MAIN_CAMPAIGN_COUNT;
+  }
+
+  toggleFinalEpisodeTestUnlock() {
+    this.finalEpisodeTestUnlocked = !this.finalEpisodeTestUnlocked;
+    if (this.finalEpisodeTestUnlocked) {
+      this.unlockedCount = MISSIONS.length;
+    }
+    this._saveProgress();
+    return this.finalEpisodeTestUnlocked;
+  }
+
+  saveCertificateRecord(certData) {
+    this.lastCertificate = certData;
+    this._saveProgress();
+  }
+
   unlockAll() {
     this.unlockedCount = MISSIONS.length;
+    this.finalEpisodeTestUnlocked = true;
     this._saveProgress();
   }
 
@@ -677,16 +740,18 @@ export class CampaignManager {
     if (earnedOakleaf) {
       this.oakleafIds.add(missionId);
     }
-    const nextUnlock = Math.min(MISSIONS.length, missionId + 1);
-    if (nextUnlock > this.unlockedCount) {
-      this.unlockedCount = nextUnlock;
+    if (this.isFinalEpisodeUnlocked()) {
+      this.unlockedCount = MISSIONS.length;
     }
     this.lastMissionIndex = Math.min(MISSIONS.length - 1, missionId);
     this._saveProgress();
   }
 
   isUnlocked(index) {
-    return index < this.unlockedCount;
+    const m = MISSIONS[index];
+    if (!m) return false;
+    if (m.isFinalEpisode) return this.isFinalEpisodeUnlocked();
+    return true;
   }
 
   hasOakleaf(missionId) {
@@ -803,6 +868,7 @@ export class CampaignManager {
       case 26: this._setupMission26(); break;
       case 27: this._setupMission27(); break;
       case 28: this._setupMission28(); break;
+      case 29: this._setupMission29(); break;
     }
 
     return m;
@@ -851,6 +917,7 @@ export class CampaignManager {
       case 26: return Array.isArray(this.state.signalPoints) && this.state.signalPoints.every((p) => p.hp >= 70);
       case 27: return !this.state.saboteurReachedPyre;
       case 28: return (runStats.headshots || 0) >= 3;
+      case 29: return Boolean(this.state.litByArrow) && (runStats.headshots || 0) >= 2;
       default: return false;
     }
   }
@@ -1610,6 +1677,53 @@ export class CampaignManager {
     ]);
   }
 
+  // --- FINAL EPISODE (MISSION 29): THE SILVER OAKLEAF TRIAL ---
+  _setupMission29() {
+    this.state.phase = 1;
+    this.state.beaconsLit = 0;
+    this.state.litByArrow = false;
+    this.world.addMissionArrowRefill(-22, 24);
+
+    this.state.signalBeacons = this.world.spawnSignalBeacons(
+      [
+        [-14, 14],
+        [8, -4],
+        [26, -22]
+      ],
+      (beacon, byArrow) => {
+        this.state.beaconsLit = this.state.signalBeacons.filter((b) => b.lit).length;
+        if (byArrow) this.state.litByArrow = true;
+        this.sound.playPickup();
+        this.onFeed(
+          `Oakleaf Ceremony Brazier lit${byArrow ? ' by Longbow' : ''}! (${this.state.beaconsLit}/3)`,
+          'gold'
+        );
+      }
+    );
+    this.state.signalBeacons.forEach((b, idx) => {
+      b.label = `Oakleaf Brazier ${idx + 1}`;
+    });
+
+    this.bandits.spawnSquad([
+      { name: 'Shadow Remnant Scout', x: -6, z: 8, yaw: -0.9, patrol: [new THREE.Vector3(-10, 0, 12), new THREE.Vector3(0, 0, 2)] },
+      { name: 'Courtyard Assassin', isFlanker: true, hp: 70, x: 14, z: -10, yaw: -0.8, patrol: [new THREE.Vector3(10, 0, -6), new THREE.Vector3(18, 0, -14)] },
+      { name: 'Remnant Marksman', isArcher: true, hp: 75, x: 28, z: -24, yaw: -0.9 }
+    ]);
+  }
+
+  _startMission29Phase2(player) {
+    this.state.phase = 2;
+    player.arrows = Math.min(36, player.arrows + 18);
+    player.knives = Math.min(6, player.knives + 3);
+    this.onFeed('All 3 Oakleaf Braziers blazing! Defeat the Remnant Champion to claim your Silver Oakleaf!', 'gold');
+
+    this.bandits.spawnSquad([
+      { name: 'Remnant Champion', tag: 'boss', isBoss: true, hp: 340, startAlert: true, x: 18, z: -16, yaw: -0.8 },
+      { name: 'Shadow Blade', isFlanker: true, hp: 75, startAlert: true, x: 10, z: -12, yaw: -0.7 },
+      { name: 'Shadow Longbowman', isArcher: true, hp: 75, startAlert: true, x: 24, z: -10, yaw: -0.9 }
+    ]);
+  }
+
   // --- Contextual Interactions (strictly filtered by activeMapId) ---
   getInteractPrompt(playerPos, interactKeyLabel = 'G') {
     const m = this.activeMission;
@@ -1650,7 +1764,7 @@ export class CampaignManager {
       }
     }
 
-    if (m.id === 13 && Array.isArray(this.state.signalBeacons)) {
+    if ((m.id === 13 || m.id === 29) && Array.isArray(this.state.signalBeacons)) {
       for (const b of this.state.signalBeacons) {
         if (!b.lit && playerPos.distanceTo(b.pos) < 6.8) {
           return { label: `[${interactKeyLabel}] Light ${b.label} with Flint`, action: 'light_signal_beacon', target: b };
@@ -2693,6 +2807,41 @@ export class CampaignManager {
           { text: `Phase 3: Defeat Captain Thornwall & guard (${p3Alive.length} remaining)`, done: false }
         ];
         waypoint = boss && boss.alive ? { pos: boss.pos, label: boss.name } : { pos: p3Alive[0].pos, label: p3Alive[0].name };
+      }
+    } else if (m.id === 29) {
+      if (this.state.phase === 1) {
+        const unlit = this.state.signalBeacons.filter((b) => !b.lit);
+        const lit = 3 - unlit.length;
+        if (unlit.length === 0) {
+          this._startMission29Phase2(player);
+        } else {
+          objectives = [
+            { text: `Phase 1: Light Oakleaf Ceremony Braziers (${lit}/3 — [${kUse}] or Bow)`, done: false },
+            { text: 'Phase 2: Defeat the Remnant Champion', done: false }
+          ];
+          waypoint = { pos: unlit[0].pos, label: unlit[0].label };
+          return {
+            objectives,
+            waypoint,
+            remainingTargets: unlit.length <= 2 ? unlit.map((b) => ({ pos: b.pos, label: b.label })) : []
+          };
+        }
+      }
+
+      if (this.state.phase === 2) {
+        const p2Alive = this.bandits.getAliveBandits();
+        const boss = p2Alive.find((b) => b.isBoss);
+        if (p2Alive.length === 0) {
+          this._complete(
+            'The Silver Oakleaf Trial is complete! You have earned your official King’s Ranger Completion Certificate!'
+          );
+          return { objectives: [], waypoint: null };
+        }
+        objectives = [
+          { text: 'Phase 1: All 3 Oakleaf Ceremony Braziers lit', done: true },
+          { text: `Phase 2: Defeat Remnant Champion & Blades (${p2Alive.length} remaining)`, done: false }
+        ];
+        waypoint = boss ? { pos: boss.pos, label: boss.name } : { pos: p2Alive[0].pos, label: p2Alive[0].name };
       }
     }
 
