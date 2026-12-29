@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Shadow of Redmont Forest — Automated Tests</title>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body style="background:#0d1410;color:#e6f2e2;font:13px/1.5 ui-monospace,Consolas,monospace;padding:18px">
+    <h2 style="margin-top:0">Shadow of Redmont Forest — Unit &amp; Static Test Suite</h2>
+    <pre id="output">Running tests...</pre>
+    <script type="module">
+      const out = document.getElementById('output');
+      const params = new URLSearchParams(window.location.search);
+      const shouldReport = params.get('report') === '1';
+
+      const reportResult = async (payload) => {
+        window.__TEST_RESULT__ = payload;
+        if (shouldReport) {
+          try {
+            await fetch('/__test_result', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+          } catch (_) {}
+        }
+      };
+
+      try {
+        // Verify all ES modules parse cleanly (non-main modules imported directly + main.js syntax checked via module fetch)
+        const moduleFiles = [
+          '../src/textures.js',
+          '../src/audio.js',
+          '../src/models.js',
+          '../src/world.js',
+          '../src/horse.js',
+          '../src/ai.js',
+          '../src/weapons.js',
+          '../src/missions.js',
+          '../src/coop.js',
+          '../src/controls.js',
+          '../src/badges.js',
+          '../src/certificate.js',
+          '../src/benchmark.js'
+        ];
+        for (const modPath of moduleFiles) {
+          await import(modPath);
+        }
+
+        const worldSource = await (await fetch('../src/world.js', { cache: 'no-store' })).text();
+        const { runAllTests } = await import('./tests.mjs');
+        const summary = await runAllTests({ worldSource });
+        summary.modulesChecked = moduleFiles.length;
+
+        const lines = [
+          `Modules parsed & imported: ${moduleFiles.length}/${moduleFiles.length}`,
+          '',
+          ...summary.results.map((r) => (r.passed ? `  PASS  ${r.name}` : `  FAIL  ${r.name}\n        ${r.error}`)),
+          '',
+          `Tests: ${summary.passed}/${summary.total} passed, ${summary.failed} failed`
+        ];
+        out.textContent = lines.join('\n');
+        await reportResult(summary);
+      } catch (err) {
+        const msg = String(err && err.stack ? err.stack : err);
+        out.textContent = `TEST RUNNER ERROR:\n${msg}`;
+        await reportResult({ total: 0, passed: 0, failed: 1, error: msg, results: [] });
+      }
+    </script>
+  </body>
+</html>

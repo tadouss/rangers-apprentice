@@ -19,7 +19,7 @@ This project is a **100% static ES-Module WebGL build** with zero build step, ze
 1. Go to **https://github.com/new** and create a new **public** repository (e.g. `rangers-apprentice`).
 2. Upload all files and folders from `rangers-apprentice` (including `index.html`, `src/`, `.nojekyll`, and `.github/`) to the `main` branch (via GitHub's **"uploading an existing file"** link or `git push`).
 3. In your repository, go to **Settings → Pages**.
-4. Under **Build and deployment → Source**, select **GitHub Actions** (the included `.github/workflows/deploy-pages.yml` workflow deploys automatically).
+4. Under **Build and deployment → Source**, select **GitHub Actions** (the included `.github/workflows/ci-pages.yml` workflow tests and deploys automatically).
 5. After ~30 seconds, your live public URL will appear at:
    `https://<your-github-username>.github.io/<repo-name>/`
 
