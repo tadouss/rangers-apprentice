@@ -435,15 +435,43 @@ export class BanditManager {
     let coverLabel = 'Open Ground';
     if (env.torchlight > 0.35) coverLabel = 'Torchlight Exposed';
     else if (deepBrushGhost) {
-      coverLabel = mapId === 'castle' ? 'Stone Alcove · Invisible' : mapId === 'skandia' ? 'Snow Blind · Invisible' : 'Deep Brush · Invisible';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Stone Alcove · Invisible'
+          : mapId === 'outpost'
+          ? 'Outpost Brush · Invisible'
+          : mapId === 'skandia'
+          ? 'Snow Blind · Invisible'
+          : 'Deep Brush · Invisible';
     } else if (env.inThickBrush && this.cloakBlend > 0.45) {
-      coverLabel = mapId === 'castle' ? 'Cloak Blended · Stone Alcove' : mapId === 'skandia' ? 'Cloak Blended · Snow Pines' : 'Cloak Blended · Brush';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Cloak Blended · Stone Alcove'
+          : mapId === 'outpost'
+          ? 'Cloak Blended · Outpost Pines'
+          : mapId === 'skandia'
+          ? 'Cloak Blended · Snow Pines'
+          : 'Cloak Blended · Brush';
     } else if (env.nearRockOrRuin && this.cloakBlend > 0.45) {
-      coverLabel = mapId === 'castle' ? 'Cloak Blended · Fortress Wall' : mapId === 'wargal' ? 'Cloak Blended · Canyon Rock' : 'Cloak Blended · Stone';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Cloak Blended · Fortress Wall'
+          : mapId === 'outpost'
+          ? 'Cloak Blended · Outpost Wall'
+          : mapId === 'wargal'
+          ? 'Cloak Blended · Canyon Rock'
+          : 'Cloak Blended · Stone';
     } else if (env.nearTree && this.cloakBlend > 0.45) {
       coverLabel = mapId === 'skandia' ? 'Cloak Blended · Frosted Pines' : 'Cloak Blended · Pines';
     } else if (env.inShadow) {
-      coverLabel = mapId === 'castle' ? 'Fortress Shadow' : mapId === 'wargal' ? 'Canyon Shadow' : 'Forest Shadow';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Fortress Shadow'
+          : mapId === 'outpost'
+          ? 'Outpost Shadow'
+          : mapId === 'wargal'
+          ? 'Canyon Shadow'
+          : 'Forest Shadow';
     } else if (env.openSunlight > 0.45) {
       coverLabel = mapId === 'skandia' ? 'Open Snowfield' : 'Open Sunlight';
     }
@@ -909,15 +937,43 @@ export class BanditManager {
     let coverLabel = 'Open Ground';
     if (env.torchlight > 0.35) coverLabel = 'Torchlight Exposed';
     else if (deepBrushGhost) {
-      coverLabel = mapId === 'castle' ? 'Stone Alcove · Invisible' : mapId === 'skandia' ? 'Snow Blind · Invisible' : 'Deep Brush · Invisible';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Stone Alcove · Invisible'
+          : mapId === 'outpost'
+          ? 'Outpost Brush · Invisible'
+          : mapId === 'skandia'
+          ? 'Snow Blind · Invisible'
+          : 'Deep Brush · Invisible';
     } else if (env.inThickBrush && this.cloakBlend > 0.45) {
-      coverLabel = mapId === 'castle' ? 'Cloak Blended · Stone Alcove' : mapId === 'skandia' ? 'Cloak Blended · Snow Pines' : 'Cloak Blended · Brush';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Cloak Blended · Stone Alcove'
+          : mapId === 'outpost'
+          ? 'Cloak Blended · Outpost Pines'
+          : mapId === 'skandia'
+          ? 'Cloak Blended · Snow Pines'
+          : 'Cloak Blended · Brush';
     } else if (env.nearRockOrRuin && this.cloakBlend > 0.45) {
-      coverLabel = mapId === 'castle' ? 'Cloak Blended · Fortress Wall' : mapId === 'wargal' ? 'Cloak Blended · Canyon Rock' : 'Cloak Blended · Stone';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Cloak Blended · Fortress Wall'
+          : mapId === 'outpost'
+          ? 'Cloak Blended · Outpost Wall'
+          : mapId === 'wargal'
+          ? 'Cloak Blended · Canyon Rock'
+          : 'Cloak Blended · Stone';
     } else if (env.nearTree && this.cloakBlend > 0.45) {
       coverLabel = mapId === 'skandia' ? 'Cloak Blended · Frosted Pines' : 'Cloak Blended · Pines';
     } else if (env.inShadow) {
-      coverLabel = mapId === 'castle' ? 'Fortress Shadow' : mapId === 'wargal' ? 'Canyon Shadow' : 'Forest Shadow';
+      coverLabel =
+        mapId === 'castle'
+          ? 'Fortress Shadow'
+          : mapId === 'outpost'
+          ? 'Outpost Shadow'
+          : mapId === 'wargal'
+          ? 'Canyon Shadow'
+          : 'Forest Shadow';
     } else if (env.openSunlight > 0.45) {
       coverLabel = mapId === 'skandia' ? 'Open Snowfield' : 'Open Sunlight';
     }

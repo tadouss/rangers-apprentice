@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#0d1410" />
     <meta
       name="description"
@@ -182,7 +182,38 @@
 
       <!-- Floating Stealth/Combat Feed & Interact Prompt -->
       <div id="feed-log"></div>
+      <div id="watchdog-banner" class="hidden" role="alert">
+        <span id="watchdog-text"></span>
+        <button id="watchdog-dismiss-btn" type="button">OK</button>
+      </div>
       <div id="interact-prompt" class="hidden"></div>
+
+      <!-- Mobile / Touch On-Screen Controls (auto-shown on touch/narrow viewports or toggled in Controls) -->
+      <div id="touch-controls" class="hidden">
+        <div id="touch-look-zone" aria-label="Drag to look around"></div>
+        <button id="tbtn-pause" class="touch-btn touch-pause-btn" type="button" aria-label="Pause Menu">❚❚</button>
+
+        <div id="touch-joy-zone" aria-label="Move joystick">
+          <div id="touch-joy-base">
+            <div id="touch-joy-knob"></div>
+          </div>
+        </div>
+
+        <div id="touch-actions-right">
+          <div class="touch-utility-row">
+            <button id="tbtn-hood" class="touch-btn touch-mini" type="button">Hood</button>
+            <button id="tbtn-stealth" class="touch-btn touch-mini" type="button">Crouch</button>
+            <button id="tbtn-sense" class="touch-btn touch-mini" type="button">Sense</button>
+            <button id="tbtn-tug" class="touch-btn touch-mini" type="button">Tug</button>
+          </div>
+          <div class="touch-combat-grid">
+            <button id="tbtn-interact" class="touch-btn touch-act" type="button">Use</button>
+            <button id="tbtn-jump" class="touch-btn touch-act" type="button">Jump</button>
+            <button id="tbtn-knife" class="touch-btn touch-act" type="button">Knife</button>
+            <button id="tbtn-bow" class="touch-btn touch-primary" type="button">Bow</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Bottom Left: Subtle Health Bar + Stance / Hood / Tug / Sense Pills -->
       <div id="bottom-left-hud">
@@ -246,7 +277,7 @@
         <h1>Shadow of Redmont Forest</h1>
         <p class="story">
           Step into Will's mottled cloak across a 28-mission Ranger story arc—spanning Redmont Forest, Castle Redmont,
-          Wargal Pass, and the Skandian Coast solo or in 2-player LAN Co-op.
+          Wargal Pass, Skandian Coast, and Baron's Outpost solo or in 2-player LAN Co-op.
         </p>
 
         <div class="mode-grid">
@@ -264,18 +295,18 @@
         </div>
 
         <div class="main-menu-footer">
-          <button id="btn-main-maps" class="secondary-btn">Select Map (4 Regions)</button>
-          <button id="btn-main-controls" class="secondary-btn">Controls &amp; Audio</button>
+          <button id="btn-main-maps" class="secondary-btn">Select Map (5 Regions)</button>
+          <button id="btn-main-controls" class="secondary-btn">Controls &amp; Settings</button>
         </div>
       </div>
     </div>
 
-    <!-- 1b. Map Selection Screen (4 Playable Regions — Singleplayer & Multiplayer) -->
+    <!-- 1b. Map Selection Screen (5 Playable Regions — Singleplayer & Multiplayer) -->
     <div id="map-screen" class="screen-overlay hidden">
       <div class="overlay-card map-select-card">
         <div class="campaign-top">
           <div>
-            <p id="map-screen-subtitle" class="subtitle">CHOOSE ENVIRONMENT · 4 PLAYABLE REGIONS</p>
+            <p id="map-screen-subtitle" class="subtitle">CHOOSE ENVIRONMENT · 5 PLAYABLE REGIONS</p>
             <h1>Map Selection</h1>
           </div>
           <button id="map-back-btn" class="ghost-btn">← Back</button>
@@ -288,7 +319,10 @@
             <input id="map-override-toggle" type="checkbox" />
             <span>Play <strong>all</strong> missions on this selected map (uncheck to use each mission's story map)</span>
           </label>
-          <button id="map-continue-btn" class="primary-btn">Continue with Map →</button>
+          <div class="map-footer-actions">
+            <button id="map-launch-now-btn" class="secondary-btn">Enter Map Now</button>
+            <button id="map-continue-btn" class="primary-btn">Continue with Map →</button>
+          </div>
         </div>
       </div>
     </div>
@@ -322,7 +356,7 @@
               <div id="roster-p2" class="roster-item waiting">○ Player 2: Not connected yet</div>
             </div>
             <div class="coop-map-row">
-              <span id="coop-selected-map" class="coop-map-label">Map: Story Default (4 Regions)</span>
+              <span id="coop-selected-map" class="coop-map-label">Map: Story Default (5 Regions)</span>
               <button id="coop-choose-map-btn" class="ghost-btn" type="button">Select Map</button>
             </div>
             <div class="panel-actions">
@@ -367,7 +401,7 @@
           </div>
           <div class="top-right-btns">
             <span id="oakleaf-summary" class="oakleaf-counter" title="Golden Oakleaves earned from Optional Bonus Objectives">✦ 0/28 Oakleaves</span>
-            <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (4)</button>
+            <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (5)</button>
             <button id="unlock-all-btn" class="ghost-btn" title="Unlock all 28 missions immediately">Unlock All</button>
             <button id="campaign-main-menu-btn" class="ghost-btn">← Main Menu</button>
           </div>
@@ -424,7 +458,8 @@
         <p class="story">Take a breath beneath the pines, switch missions, or return to the Main Menu to change between Singleplayer and Co-op.</p>
         <div class="pause-actions">
           <button id="pause-resume-btn" class="primary-btn">Resume Mission</button>
-          <button id="pause-controls-btn" class="secondary-btn">Controls &amp; Audio</button>
+          <button id="pause-unstuck-btn" class="secondary-btn" title="Respawn Will and Tug on the nearest valid walkable ground">Safe Teleport / Unstuck</button>
+          <button id="pause-controls-btn" class="secondary-btn">Controls &amp; Settings</button>
           <button id="pause-restart-btn" class="secondary-btn">Restart Mission</button>
           <button id="pause-missions-btn" class="secondary-btn">Campaign Map</button>
           <button id="pause-main-menu-btn" class="secondary-btn danger-btn">Return to Main Menu</button>
@@ -447,6 +482,7 @@
         <div class="settings-tabs">
           <button id="tab-btn-controls" class="tab-btn active" type="button">Keybindings</button>
           <button id="tab-btn-audio" class="tab-btn" type="button">Audio / Sound</button>
+          <button id="tab-btn-display" class="tab-btn" type="button">Mobile &amp; Quality</button>
         </div>
 
         <!-- Tab 1: Grouped Rebindable Keybindings -->
@@ -510,6 +546,33 @@
             <button id="btn-test-sfx" class="secondary-btn" type="button">Test SFX (Bow)</button>
             <button id="btn-test-ui" class="secondary-btn" type="button">Test Alert</button>
             <button id="btn-audio-reset" class="ghost-btn" type="button">Reset Defaults</button>
+          </div>
+        </div>
+
+        <!-- Tab 3: Mobile Touch Controls & Graphics Quality -->
+        <div id="tab-panel-display" class="tab-panel hidden">
+          <div class="audio-mute-row">
+            <div>
+              <strong>On-Screen Touch Controls</strong>
+              <span class="audio-sub">Auto shows virtual thumbstick &amp; action buttons on phones/tablets</span>
+            </div>
+            <div class="segmented-group" role="group" aria-label="Touch Controls Mode">
+              <button id="touch-mode-auto" class="seg-btn active" type="button" data-touch-mode="auto">Auto</button>
+              <button id="touch-mode-on" class="seg-btn" type="button" data-touch-mode="on">On</button>
+              <button id="touch-mode-off" class="seg-btn" type="button" data-touch-mode="off">Off</button>
+            </div>
+          </div>
+
+          <div class="audio-mute-row">
+            <div>
+              <strong>Graphics Quality / Performance</strong>
+              <span class="audio-sub">Lower quality disables heavy shadows &amp; scales resolution for smooth mobile FPS</span>
+            </div>
+            <div class="segmented-group" role="group" aria-label="Graphics Quality">
+              <button id="quality-low" class="seg-btn" type="button" data-quality="low">Low</button>
+              <button id="quality-medium" class="seg-btn" type="button" data-quality="medium">Medium</button>
+              <button id="quality-high" class="seg-btn active" type="button" data-quality="high">High</button>
+            </div>
           </div>
         </div>
       </div>

@@ -76,8 +76,17 @@ export const MAP_CATALOG = [
     subtitle: 'Snowy Outpost & Fjord Docks',
     description:
       'Frosted snow-covered pines, timber coastal docks, an icy fjord watchtower, and crisp footprints pressed naturally into fresh snow.',
-    recommendedMissions: [4, 8, 9, 13, 17, 22, 26],
+    recommendedMissions: [8, 9, 13, 17, 22, 26],
     accent: '#9ad8f0'
+  },
+  {
+    id: 'outpost',
+    name: "Baron's Outpost",
+    subtitle: 'Border Keep & Dispatch Road',
+    description:
+      'Baron Arald’s fortified border dispatch post—wide timber palisade gates, royal blue-and-gold watchtowers, open cavalry approach roads, and shadowed ridge cover.',
+    recommendedMissions: [4, 5, 11, 23],
+    accent: '#74c4f5'
   }
 ];
 
@@ -103,8 +112,35 @@ export const RAID_TRAIL_POINTS = [
 
 let ACTIVE_MAP_ID = 'forest';
 
+const MAP_ID_ALIASES = {
+  forest: 'forest',
+  'redmont-forest': 'forest',
+  redmont_forest: 'forest',
+  castle: 'castle',
+  'castle-redmont': 'castle',
+  castle_redmont: 'castle',
+  wargal: 'wargal',
+  'wargal-pass': 'wargal',
+  wargal_pass: 'wargal',
+  skandia: 'skandia',
+  'skandian-coast': 'skandia',
+  skandian_coast: 'skandia',
+  outpost: 'outpost',
+  baron: 'outpost',
+  'baron-outpost': 'outpost',
+  'barons-outpost': 'outpost',
+  barons_outpost: 'outpost'
+};
+
+export function normalizeMapId(mapId) {
+  if (typeof mapId !== 'string') return 'forest';
+  const key = mapId.trim().toLowerCase();
+  if (MAP_ID_ALIASES[key]) return MAP_ID_ALIASES[key];
+  return MAP_CATALOG.some((m) => m.id === key) ? key : 'forest';
+}
+
 export function setActiveMapId(mapId) {
-  ACTIVE_MAP_ID = MAP_CATALOG.some((m) => m.id === mapId) ? mapId : 'forest';
+  ACTIVE_MAP_ID = normalizeMapId(mapId);
 }
 
 export function getActiveMapId() {
@@ -136,6 +172,12 @@ export function getTerrainHeight(x, z) {
       1.6 * (1 - coastFactor * 0.72) +
       Math.sin(x * 0.04) * Math.cos(z * 0.038) * 1.4 +
       Math.sin(x * 0.08 + z * 0.06) * 0.45;
+  } else if (ACTIVE_MAP_ID === 'outpost') {
+    // Baron's Outpost: rolling border highlands with clear flat dispatch road and fortified plateau
+    h =
+      1.0 +
+      Math.sin(x * 0.032) * Math.cos(z * 0.032) * 1.15 +
+      Math.sin(x * 0.075 - z * 0.065) * 0.35;
   } else {
     // Classic Redmont Forest rolling hills
     h =
@@ -305,7 +347,7 @@ export class ForestWorld {
     this.dynamicTrackPool = [];
     this.lootChest = null;
 
-    const seeds = { forest: 8412, castle: 5201, wargal: 7319, skandia: 9104 };
+    const seeds = { forest: 8412, castle: 5201, wargal: 7319, skandia: 9104, outpost: 6428 };
     this.rand = seededRand(seeds[this.mapId] || 8412);
 
     this._buildTerrain();
@@ -317,6 +359,8 @@ export class ForestWorld {
       this._buildWargalPassMap();
     } else if (this.mapId === 'skandia') {
       this._buildSkandianCoastMap();
+    } else if (this.mapId === 'outpost') {
+      this._buildBaronsOutpostMap();
     } else {
       this._buildForestMap();
     }
@@ -354,6 +398,11 @@ export class ForestWorld {
       cMid = new THREE.Color(0xd7e4ee);
       cHigh = new THREE.Color(0xeef5fa);
       mapTex = this.textures.snow;
+    } else if (this.mapId === 'outpost') {
+      cLow = new THREE.Color(0x3a4d34);
+      cMid = new THREE.Color(0x526546);
+      cHigh = new THREE.Color(0x6b6f5c);
+      mapTex = this.textures.ground;
     } else {
       cLow = new THREE.Color(0x2d4026);
       cMid = new THREE.Color(0x3f5833);
@@ -399,7 +448,8 @@ export class ForestWorld {
       forest: 0x6d583e,
       castle: 0x5c6064,
       wargal: 0x6b604e,
-      skandia: 0x99aec0
+      skandia: 0x99aec0,
+      outpost: 0x7a664b
     };
     const pathMat = flatMat(trailColors[this.mapId] || 0x6d583e, {
       polygonOffset: true,
@@ -451,7 +501,13 @@ export class ForestWorld {
       mesh.receiveShadow = true;
       this.envGroup.add(mesh);
       this.worldSolidMeshes.push(mesh);
-      this.colliders.push({ x, z, r: Math.max(w, d) * 0.44, height: h, kind: 'ruin' });
+      // Tight segmented colliders along wall span so thin walls NEVER create invisible side blockers!
+      const halfSpan = Math.max(0, (w - d) * 0.32);
+      const tightR = Math.max(0.9, d * 0.62);
+      const cos = Math.cos(yaw);
+      const sin = Math.sin(yaw);
+      this.colliders.push({ x: x - cos * halfSpan, z: z + sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
+      this.colliders.push({ x: x + cos * halfSpan, z: z - sin * halfSpan, r: tightR, height: h, kind: 'ruin' });
       if (isCoverAlcove) {
         this.stealthBushes.push({ x: x + Math.sin(yaw) * 1.4, z: z + Math.cos(yaw) * 1.4, r: 2.3 });
       }
@@ -723,6 +779,127 @@ export class ForestWorld {
 
     // Snow-covered frosted pines & snowdrifts!
     this._buildPineForestAndBushes(true, 155, 65);
+  }
+
+  // =========================================================================
+  // MAP 5: BARON'S OUTPOST (BORDER KEEP & DISPATCH ROAD)
+  // =========================================================================
+  _buildBaronsOutpostMap() {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      map: this.textures.stone,
+      roughness: 0.91,
+      flatShading: true
+    });
+    const timberMat = new THREE.MeshStandardMaterial({
+      map: this.textures.bark,
+      roughness: 0.94,
+      flatShading: true
+    });
+    const royalBlueMat = flatMat(0x234c75);
+    const goldMat = flatMat(0xdcb452, { metalness: 0.45, roughness: 0.35 });
+
+    // South-West Ranger Staging Post & Stable Yard
+    const v = LANDMARKS.village;
+    const stableY = getTerrainHeight(v.x - 9, v.z + 5);
+    const stable = new THREE.Group();
+    stable.position.set(v.x - 9, stableY, v.z + 5);
+    stable.rotation.y = 0.72;
+    const stableBody = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.1, 4.4), timberMat);
+    stableBody.position.y = 1.55;
+    stableBody.castShadow = true;
+    const stableRoof = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.3, 4), flatMat(0x524230));
+    stableRoof.position.y = 4.2;
+    stableRoof.rotation.y = Math.PI / 4;
+    stable.add(stableBody, stableRoof);
+    this.envGroup.add(stable);
+    this.worldSolidMeshes.push(stableBody);
+    this.colliders.push({ x: v.x - 9, z: v.z + 5, r: 3.3, height: 4.5, kind: 'building' });
+    this._addCampfire(v.x - 3, v.z + 7, 1.0);
+    this._addArrowRefill(v.x + 6, v.z + 1.5);
+
+    // Mid-Road Waystation Watch Arch (wide open 10m pass-through so riders & Tug NEVER snag!)
+    const r = LANDMARKS.ruins;
+    const ry = getTerrainHeight(r.x, r.z);
+    const wayArch = new THREE.Group();
+    wayArch.position.set(r.x, ry, r.z);
+    wayArch.rotation.y = 0.78;
+    const wpL = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 1.6), stoneMat);
+    wpL.position.set(-5.2, 2.7, 0);
+    const wpR = new THREE.Mesh(new THREE.BoxGeometry(1.6, 5.4, 1.6), stoneMat);
+    wpR.position.set(5.2, 2.7, 0);
+    const wBeam = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.85, 1.4), timberMat);
+    wBeam.position.set(0, 5.2, 0);
+    const wFlag = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), royalBlueMat);
+    wFlag.position.set(0, 3.8, 0.76);
+    wayArch.add(wpL, wpR, wBeam, wFlag);
+    this.envGroup.add(wayArch);
+    this.worldSolidMeshes.push(wpL, wpR, wBeam);
+    const wCos = Math.cos(0.78);
+    const wSin = Math.sin(0.78);
+    this.colliders.push({ x: r.x - 5.2 * wCos, z: r.z + 5.2 * wSin, r: 1.05, height: 5.4, kind: 'ruin' });
+    this.colliders.push({ x: r.x + 5.2 * wCos, z: r.z - 5.2 * wSin, r: 1.05, height: 5.4, kind: 'ruin' });
+
+    // North-East Baron's Outpost Fortified Keep & Open Dispatch Courtyard (wide open front & side gates!)
+    const c = LANDMARKS.camp;
+    const keepX = c.x + 9;
+    const keepZ = c.z - 9;
+    const keepY = getTerrainHeight(keepX, keepZ);
+    const keep = new THREE.Group();
+    keep.position.set(keepX, keepY, keepZ);
+    keep.rotation.y = 0.76;
+    const keepBase = new THREE.Mesh(new THREE.BoxGeometry(9.2, 7.6, 7.2), stoneMat);
+    keepBase.position.y = 3.8;
+    keepBase.castShadow = true;
+    keepBase.receiveShadow = true;
+    const keepBanner = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.8, 0.16), royalBlueMat);
+    keepBanner.position.set(0, 4.5, 3.7);
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), goldMat);
+    crest.position.set(0, 5.2, 3.82);
+    keep.add(keepBase, keepBanner, crest);
+    this.envGroup.add(keep);
+    this.worldSolidMeshes.push(keepBase);
+    this.colliders.push({ x: keepX, z: keepZ, r: 4.5, height: 7.8, kind: 'ruin' });
+
+    // Flanking Outpost Watchtowers (kept cleanly off the central dispatch road)
+    for (const [ox, oz] of [[-12, -10], [11, 10]]) {
+      const tx = c.x + ox;
+      const tz = c.z + oz;
+      const ty = getTerrainHeight(tx, tz);
+      const tw = new THREE.Group();
+      tw.position.set(tx, ty, tz);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 8.2, 3.6), stoneMat);
+      body.position.y = 4.1;
+      body.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.2, 4), royalBlueMat);
+      roof.position.y = 9.2;
+      roof.rotation.y = Math.PI / 4;
+      tw.add(body, roof);
+      this.envGroup.add(tw);
+      this.worldSolidMeshes.push(body);
+      this.colliders.push({ x: tx, z: tz, r: 2.1, height: 8.5, kind: 'ruin' });
+      this.stealthBushes.push({ x: tx, z: tz, r: 2.6 });
+    }
+
+    // Open-gate timber palisade arc (wide 90-degree front entrance facing the dispatch road!)
+    const stakeCount = 26;
+    for (let i = 0; i < stakeCount; i++) {
+      const a = (i / stakeCount) * Math.PI * 2;
+      const deg = ((a * 180) / Math.PI + 360) % 360;
+      if ((deg > 95 && deg < 185) || (deg > 275 && deg < 345)) continue;
+      const sx = c.x + Math.cos(a) * 16.5;
+      const sz = c.z + Math.sin(a) * 16.5;
+      const sy = getTerrainHeight(sx, sz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 3.4, 6), timberMat);
+      post.position.set(sx, sy + 1.6, sz);
+      post.castShadow = true;
+      this.envGroup.add(post);
+      this.worldSolidMeshes.push(post);
+      this.colliders.push({ x: sx, z: sz, r: 0.65, height: 3.4 });
+    }
+
+    this._addCampfire(c.x - 2, c.z + 2, 1.1);
+    this._addArrowRefill(c.x - 5.5, c.z + 6.5);
+    this._buildPineForestAndBushes(false, 125, 68);
   }
 
   _isNearTrail(x, z, pad = 4.5) {
@@ -1518,25 +1695,27 @@ export class ForestWorld {
   }
 
   spawnBaronOutpost(x, z) {
-    const y = getTerrainHeight(x, z);
+    const safe = this.findSafeSpawn(x, z, 2.2);
+    const y = getTerrainHeight(safe.x, safe.z);
     const g = new THREE.Group();
-    g.position.set(x, y, z);
+    g.position.set(safe.x, y, safe.z);
     const stone = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.92, flatShading: true });
-    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 1.5), stone);
-    pL.position.set(-3.2, 2.6, 0);
-    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 1.5), stone);
-    pR.position.set(3.2, 2.6, 0);
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.1, 0.35), flatMat(0x2a4f6e));
-    banner.position.set(0, 4.7, 0);
+    // Wide 8.8m open dispatch gate with zero invisible center blockers!
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.4, 1.5), stone);
+    pL.position.set(-4.4, 2.7, 0);
+    const pR = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.4, 1.5), stone);
+    pR.position.set(4.4, 2.7, 0);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.15, 0.35), flatMat(0x2a4f6e));
+    banner.position.set(0, 4.9, 0);
     const beacon = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x74d4ff, transparent: true, opacity: 0.78, depthWrite: false })
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x74d4ff, transparent: true, opacity: 0.85, depthWrite: false })
     );
-    beacon.position.set(0, 6.2, 0);
-    beacon.scale.set(3.0, 3.0, 1);
+    beacon.position.set(0, 6.4, 0);
+    beacon.scale.set(3.4, 3.4, 1);
     g.add(pL, pR, banner, beacon);
     g.rotation.y = 0.75;
     this.missionGroup.add(g);
-    return { pos: new THREE.Vector3(x, y, z), group: g };
+    return { pos: new THREE.Vector3(safe.x, y, safe.z), group: g };
   }
 
   spawnAmbushTraps(specs) {
@@ -2487,6 +2666,22 @@ export class ForestWorld {
     return points;
   }
 
+  setQualityMode(level = 'high') {
+    const isLow = level === 'low';
+    if (this.windParticles) this.windParticles.visible = !isLow;
+    if (this.sunLight) {
+      this.sunLight.castShadow = !isLow;
+      const sz = level === 'medium' ? 1024 : 2048;
+      if (this.sunLight.shadow && this.sunLight.shadow.mapSize.x !== sz) {
+        this.sunLight.shadow.mapSize.set(sz, sz);
+        if (this.sunLight.shadow.map) {
+          this.sunLight.shadow.map.dispose();
+          this.sunLight.shadow.map = null;
+        }
+      }
+    }
+  }
+
   // --- Environment & Stealth Queries ---
   setRangerSense(active) {
     this.senseActive = active;
@@ -2550,6 +2745,8 @@ export class ForestWorld {
     const blendColor = new THREE.Color(0xffffff);
     if (this.mapId === 'castle') {
       blendColor.setRGB(0.42, 0.45, 0.49); // Dark stone shadow & fortress alcove
+    } else if (this.mapId === 'outpost') {
+      blendColor.setRGB(0.45, 0.51, 0.46); // Border highland pine & stone keep
     } else if (this.mapId === 'skandia') {
       blendColor.setRGB(0.68, 0.74, 0.78); // Frosted snow-pine & slate-gray mist
     } else if (this.mapId === 'wargal') {
@@ -2583,9 +2780,9 @@ export class ForestWorld {
       cz = (cz / d0) * maxR;
     }
 
-    // Keep out of Skandian deep fjord ocean water (x - z > 60)
-    if (this.mapId === 'skandia' && cx - cz > 60) {
-      const excess = (cx - cz - 58) * 0.5;
+    // Keep out of Skandian deep fjord ocean water (beyond shoreline & docks: x - z > 90)
+    if (this.mapId === 'skandia' && cx - cz > 90) {
+      const excess = (cx - cz - 88) * 0.5;
       cx -= excess;
       cz += excess;
     }
@@ -2593,7 +2790,7 @@ export class ForestWorld {
     const isFree = (tx, tz) => {
       if (!Number.isFinite(tx) || !Number.isFinite(tz)) return false;
       if (Math.hypot(tx, tz) > maxR) return false;
-      if (this.mapId === 'skandia' && tx - tz > 60) return false;
+      if (this.mapId === 'skandia' && tx - tz > 90) return false;
       for (const c of this.colliders) {
         if (Math.hypot(tx - c.x, tz - c.z) < entityRadius + c.r + 0.4) return false;
       }
@@ -2631,8 +2828,8 @@ export class ForestWorld {
       pos.x = (pos.x / dist) * maxR;
       pos.z = (pos.z / dist) * maxR;
     }
-    if (this.mapId === 'skandia' && pos.x - pos.z > 64) {
-      const excess = (pos.x - pos.z - 64) * 0.5;
+    if (this.mapId === 'skandia' && pos.x - pos.z > 93) {
+      const excess = (pos.x - pos.z - 93) * 0.5;
       pos.x -= excess;
       pos.z += excess;
     }

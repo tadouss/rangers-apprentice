@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createTextures } from './textures.js';
 import { SoundEngine } from './audio.js';
 import { createWillModel } from './models.js';
-import { ForestWorld, getTerrainHeight, LANDMARKS, MAP_CATALOG } from './world.js';
+import { ForestWorld, getTerrainHeight, LANDMARKS, MAP_CATALOG, normalizeMapId } from './world.js';
 import { TugHorse } from './horse.js';
 import { BanditManager } from './ai.js';
 import { WeaponSystem } from './weapons.js';
@@ -25,6 +25,7 @@ const mapScreenSubtitle = document.getElementById('map-screen-subtitle');
 const mapBackBtn = document.getElementById('map-back-btn');
 const mapGridEl = document.getElementById('map-grid');
 const mapOverrideToggle = document.getElementById('map-override-toggle');
+const mapLaunchNowBtn = document.getElementById('map-launch-now-btn');
 const mapContinueBtn = document.getElementById('map-continue-btn');
 const coopSelectedMapEl = document.getElementById('coop-selected-map');
 const coopChooseMapBtn = document.getElementById('coop-choose-map-btn');
@@ -35,8 +36,12 @@ const controlsScreen = document.getElementById('controls-screen');
 const controlsCloseBtn = document.getElementById('controls-close-btn');
 const tabBtnControls = document.getElementById('tab-btn-controls');
 const tabBtnAudio = document.getElementById('tab-btn-audio');
+const tabBtnDisplay = document.getElementById('tab-btn-display');
 const tabPanelControls = document.getElementById('tab-panel-controls');
 const tabPanelAudio = document.getElementById('tab-panel-audio');
+const tabPanelDisplay = document.getElementById('tab-panel-display');
+const touchModeBtns = Array.from(document.querySelectorAll('[data-touch-mode]'));
+const qualityBtns = Array.from(document.querySelectorAll('[data-quality]'));
 const keybindGroupsEl = document.getElementById('keybind-groups');
 const keybindWarningEl = document.getElementById('keybind-warning');
 const btnControlsReset = document.getElementById('btn-controls-reset');
@@ -78,6 +83,7 @@ const pauseScreen = document.getElementById('pause-screen');
 const pauseModeKicker = document.getElementById('pause-mode-kicker');
 const pauseMissionTitle = document.getElementById('pause-mission-title');
 const pauseResumeBtn = document.getElementById('pause-resume-btn');
+const pauseUnstuckBtn = document.getElementById('pause-unstuck-btn');
 const pauseControlsBtn = document.getElementById('pause-controls-btn');
 const pauseRestartBtn = document.getElementById('pause-restart-btn');
 const pauseMissionsBtn = document.getElementById('pause-missions-btn');
@@ -152,7 +158,23 @@ const stamArc = document.getElementById('stam-arc');
 const hitmarker = document.getElementById('hitmarker');
 
 const feedLog = document.getElementById('feed-log');
+const watchdogBanner = document.getElementById('watchdog-banner');
+const watchdogText = document.getElementById('watchdog-text');
+const watchdogDismissBtn = document.getElementById('watchdog-dismiss-btn');
 const interactPrompt = document.getElementById('interact-prompt');
+const touchControlsEl = document.getElementById('touch-controls');
+const touchLookZone = document.getElementById('touch-look-zone');
+const touchJoyZone = document.getElementById('touch-joy-zone');
+const touchJoyKnob = document.getElementById('touch-joy-knob');
+const tbtnPause = document.getElementById('tbtn-pause');
+const tbtnHood = document.getElementById('tbtn-hood');
+const tbtnStealth = document.getElementById('tbtn-stealth');
+const tbtnSense = document.getElementById('tbtn-sense');
+const tbtnTug = document.getElementById('tbtn-tug');
+const tbtnInteract = document.getElementById('tbtn-interact');
+const tbtnJump = document.getElementById('tbtn-jump');
+const tbtnKnife = document.getElementById('tbtn-knife');
+const tbtnBow = document.getElementById('tbtn-bow');
 const badgeStance = document.getElementById('badge-stance');
 const badgeHood = document.getElementById('badge-hood');
 const badgeSense = document.getElementById('badge-sense');
@@ -224,6 +246,54 @@ let pausedRenderedOnce = false;
 let draftHostCode = generateRoomCode();
 let lastSyncedMissionInfo = { objectives: [], waypoint: null };
 let latestBanditSnapshot = null;
+
+// --- Display / Quality / Touch Settings & Watchdog State ---
+const DISPLAY_STORAGE_KEY = 'rangers_apprentice_display_v1';
+const isLikelyTouchDevice = () =>
+  window.matchMedia('(pointer: coarse)').matches ||
+  'ontouchstart' in window ||
+  (navigator.maxTouchPoints || 0) > 0 ||
+  window.innerWidth <= 900;
+
+function loadDisplaySettings() {
+  const defaults = {
+    touchMode: 'auto',
+    quality: window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768 ? 'low' : 'high'
+  };
+  try {
+    const raw = localStorage.getItem(DISPLAY_STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (['auto', 'on', 'off'].includes(p.touchMode)) defaults.touchMode = p.touchMode;
+      if (['low', 'medium', 'high'].includes(p.quality)) defaults.quality = p.quality;
+    }
+  } catch (_) {}
+  return defaults;
+}
+
+const displaySettings = loadDisplaySettings();
+function saveDisplaySettings() {
+  try {
+    localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify(displaySettings));
+  } catch (_) {}
+}
+
+let mapWatchdogTimer = null;
+let mapLoadToken = 0;
+let awaitingFirstMissionFrame = false;
+
+const touchInput = {
+  moveX: 0,
+  moveY: 0,
+  sprint: false,
+  joyPointerId: null,
+  joyCenterX: 0,
+  joyCenterY: 0,
+  lookPointerId: null,
+  lookLastX: 0,
+  lookLastY: 0,
+  bowPointerId: null
+};
 
 const stats = {
   stealthHits: 0,
@@ -378,7 +448,139 @@ function hideAllOverlays() {
 }
 
 function getMapMeta(id) {
-  return MAP_CATALOG.find((m) => m.id === id) || MAP_CATALOG[0];
+  const canon = normalizeMapId(id);
+  return MAP_CATALOG.find((m) => m.id === canon) || MAP_CATALOG[0];
+}
+
+function showWatchdogNotice(msg) {
+  if (!watchdogBanner || !watchdogText) return;
+  watchdogText.textContent = msg;
+  watchdogBanner.classList.remove('hidden');
+}
+
+function hideWatchdogNotice() {
+  if (watchdogBanner) watchdogBanner.classList.add('hidden');
+}
+
+function clearMapWatchdog() {
+  if (mapWatchdogTimer !== null) {
+    clearTimeout(mapWatchdogTimer);
+    mapWatchdogTimer = null;
+  }
+  awaitingFirstMissionFrame = false;
+}
+
+function performSafeTeleport(reasonMsg = '') {
+  if (!world.terrainMesh) {
+    world.loadMap('forest');
+  }
+  const missionStart = campaign.activeMission?.startPos || { x: -24, z: 24 };
+  const baseX = Number.isFinite(player.pos.x) && Math.hypot(player.pos.x, player.pos.z) < 76 ? player.pos.x : missionStart.x;
+  const baseZ = Number.isFinite(player.pos.z) && Math.hypot(player.pos.x, player.pos.z) < 76 ? player.pos.z : missionStart.z;
+
+  const safeP = world.findSafeSpawn(baseX, baseZ, 0.9);
+  const py = getTerrainHeight(safeP.x, safeP.z);
+  player.pos.set(safeP.x, py, safeP.z);
+  player.velY = 0;
+  player.airborne = false;
+  player.speed = 0;
+
+  const safeT = player.mounted ? safeP : world.findSafeSpawn(safeP.x + 2.4, safeP.z + 2.0, 1.0);
+  const ty = getTerrainHeight(safeT.x, safeT.z);
+  tug.pos.set(safeT.x, ty, safeT.z);
+  tug.velY = 0;
+  tug.airborne = false;
+  tug.speed = 0;
+  tug.model.root.position.copy(tug.pos);
+
+  will.root.position.copy(player.pos);
+  const camX = player.pos.x + Math.sin(camState.yaw) * 4.8;
+  const camZ = player.pos.z + Math.cos(camState.yaw) * 4.8;
+  camState.currentPos.set(camX, getTerrainHeight(camX, camZ) + 2.4, camZ);
+  camState.currentLook.copy(player.pos).add(new THREE.Vector3(0, 1.6, 0));
+  camera.position.copy(camState.currentPos);
+  camera.lookAt(camState.currentLook);
+
+  clearAllInputState();
+  pushFeed(reasonMsg || 'Safe Teleport: Will & Tug moved to nearest clear ground!', 'sense');
+}
+
+function triggerWatchdogFallback(errorLabel = '') {
+  clearMapWatchdog();
+  try {
+    if (!world.terrainMesh) {
+      world.loadMap('forest');
+      mapBadgeEl.textContent = getMapMeta(world.mapId).name;
+    }
+    performSafeTeleport('Watchdog recovered Will & Tug to safe ground.');
+    hideAllOverlays();
+    hud.classList.remove('hidden');
+    gameState = 'PLAYING';
+    syncTouchControlsVisibility();
+    renderer.render(scene, camera);
+  } catch (_) {}
+  showWatchdogNotice(
+    errorLabel ||
+      'Map load watchdog triggered after 3s — recovered to a safe walkable spawn so input stays responsive.'
+  );
+}
+
+function armMapWatchdog() {
+  clearMapWatchdog();
+  const token = ++mapLoadToken;
+  awaitingFirstMissionFrame = true;
+  mapWatchdogTimer = setTimeout(() => {
+    if (token === mapLoadToken && awaitingFirstMissionFrame) {
+      triggerWatchdogFallback(
+        'Map load took over 3 seconds — fell back to a safe spawn point with active controls.'
+      );
+    }
+  }, 3000);
+}
+
+function applyQualitySettings(level) {
+  const valid = ['low', 'medium', 'high'].includes(level) ? level : 'high';
+  displaySettings.quality = valid;
+  saveDisplaySettings();
+
+  const maxDpr = valid === 'low' ? 1.0 : valid === 'medium' ? 1.5 : 2.0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = valid !== 'low';
+  world.setQualityMode(valid);
+
+  for (const btn of qualityBtns) {
+    btn.classList.toggle('active', btn.dataset.quality === valid);
+  }
+}
+
+function isTouchControlsEnabled() {
+  if (displaySettings.touchMode === 'on') return true;
+  if (displaySettings.touchMode === 'off') return false;
+  return isLikelyTouchDevice();
+}
+
+function syncTouchControlsVisibility() {
+  const enabled = isTouchControlsEnabled();
+  const showNow = enabled && gameState === 'PLAYING';
+  document.body.classList.toggle('touch-active', enabled);
+  if (touchControlsEl) {
+    touchControlsEl.classList.toggle('hidden', !showNow);
+  }
+  for (const btn of touchModeBtns) {
+    btn.classList.toggle('active', btn.dataset.touchMode === displaySettings.touchMode);
+  }
+}
+
+function resetTouchInput() {
+  touchInput.moveX = 0;
+  touchInput.moveY = 0;
+  touchInput.sprint = false;
+  touchInput.joyPointerId = null;
+  touchInput.lookPointerId = null;
+  touchInput.bowPointerId = null;
+  if (touchJoyKnob) touchJoyKnob.style.transform = 'translate(0px, 0px)';
+  if (tbtnBow) tbtnBow.classList.remove('active');
 }
 
 function updateCoopMapLabel() {
@@ -397,7 +599,7 @@ function renderMapSelector() {
     card.className = `map-card${m.id === selectedMapId ? ' selected' : ''}`;
     card.dataset.mapId = m.id;
     const recPills = m.recommendedMissions
-      .map((num) => `<span class="map-rec-pill">Mission ${num}</span>`)
+      .map((num) => `<button type="button" class="map-rec-pill" data-rec-mission="${num}">Mission ${num}</button>`)
       .join('');
 
     card.innerHTML = `
@@ -406,14 +608,25 @@ function renderMapSelector() {
         <span class="map-card-sub" style="color:${m.accent}">${m.subtitle}</span>
       </div>
       <div class="map-card-desc">${m.description}</div>
-      <div class="map-rec-row">Recommended: ${recPills}</div>
+      <div class="map-rec-row">Jump in: ${recPills}</div>
     `;
 
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (e) => {
+      const pill = e.target.closest?.('[data-rec-mission]');
       selectedMapId = m.id;
-      // Live 3D background preview of the selected map!
       if (world.mapId !== selectedMapId) {
-        world.loadMap(selectedMapId);
+        try {
+          world.loadMap(selectedMapId);
+        } catch (_) {
+          world.loadMap('forest');
+        }
+      }
+      if (pill && mapReturnState !== 'COOP_LOBBY') {
+        const mNum = Number(pill.dataset.recMission);
+        if (mNum >= 1 && mNum <= MISSIONS.length) {
+          launchMission(mNum - 1, false, selectedMapId);
+          return;
+        }
       }
       renderMapSelector();
       updateCoopMapLabel();
@@ -426,10 +639,13 @@ function openMapSelector(returnTo) {
   mapReturnState = returnTo;
   mapScreenSubtitle.textContent =
     returnTo === 'COOP_LOBBY'
-      ? 'CO-OP HOST MAP SELECTION · 4 PLAYABLE REGIONS'
-      : 'CHOOSE ENVIRONMENT · 4 PLAYABLE REGIONS';
+      ? 'CO-OP HOST MAP SELECTION · 5 PLAYABLE REGIONS'
+      : 'CHOOSE ENVIRONMENT · 5 PLAYABLE REGIONS';
   mapContinueBtn.textContent =
-    returnTo === 'COOP_LOBBY' ? 'Confirm Map for Co-op →' : 'View Recommended Missions →';
+    returnTo === 'COOP_LOBBY' ? 'Confirm Map for Co-op →' : 'View Missions on Map →';
+  if (mapLaunchNowBtn) {
+    mapLaunchNowBtn.classList.toggle('hidden', returnTo === 'COOP_LOBBY');
+  }
   hideAllOverlays();
   mapScreen.classList.remove('hidden');
   renderMapSelector();
@@ -472,10 +688,14 @@ function syncAudioControlsUI() {
 
 function setSettingsTab(tab) {
   const isAudio = tab === 'audio';
-  tabBtnControls.classList.toggle('active', !isAudio);
+  const isDisplay = tab === 'display';
+  const isControls = !isAudio && !isDisplay;
+  tabBtnControls.classList.toggle('active', isControls);
   tabBtnAudio.classList.toggle('active', isAudio);
-  tabPanelControls.classList.toggle('hidden', isAudio);
+  if (tabBtnDisplay) tabBtnDisplay.classList.toggle('active', isDisplay);
+  tabPanelControls.classList.toggle('hidden', !isControls);
   tabPanelAudio.classList.toggle('hidden', !isAudio);
+  if (tabPanelDisplay) tabPanelDisplay.classList.toggle('hidden', !isDisplay);
 }
 
 function refreshDynamicKeyHints() {
@@ -596,14 +816,18 @@ function clearAllInputState() {
   player.drawTime = 0;
   player.rightAiming = false;
   player.sprinting = false;
+  resetTouchInput();
 }
 
 function showMainMenu() {
+  clearMapWatchdog();
+  hideWatchdogNotice();
   coop.disconnect();
   clearAllInputState();
   weapons.reset();
   bandits.clearAll();
   gameState = 'MAIN_MENU';
+  syncTouchControlsVisibility();
   document.exitPointerLock?.();
   hud.classList.add('hidden');
   hideAllOverlays();
@@ -671,6 +895,7 @@ function openPauseMenu() {
   if (gameState !== 'PLAYING') return;
   clearAllInputState();
   gameState = 'PAUSED';
+  syncTouchControlsVisibility();
   pausedRenderedOnce = false;
   document.exitPointerLock?.();
   pauseScreen.classList.remove('hidden');
@@ -692,13 +917,18 @@ function resumeFromPause() {
   if (gameState !== 'PAUSED') return;
   pauseScreen.classList.add('hidden');
   gameState = 'PLAYING';
-  requestLockSafe();
+  syncTouchControlsVisibility();
+  if (!isTouchControlsEnabled()) {
+    requestLockSafe();
+  }
 }
 
 // --- Mission End Handlers ---
 function showEndBanner(victory, mission, summaryText, earnedOakleaf = false) {
+  clearMapWatchdog();
   clearAllInputState();
   gameState = 'ENDED';
+  syncTouchControlsVisibility();
   pausedRenderedOnce = false;
   document.exitPointerLock?.();
   hud.classList.add('hidden');
@@ -1067,6 +1297,8 @@ function requestLockSafe() {
 function launchMission(index, fromRemote = false, forcedMapId = null) {
   sound.init();
   clearAllInputState();
+  hideWatchdogNotice();
+  armMapWatchdog();
 
   // Cleanly wipe old projectiles, enemies, feed toasts, and screen flashes before spawning!
   weapons.reset();
@@ -1123,8 +1355,18 @@ function launchMission(index, fromRemote = false, forcedMapId = null) {
     r.group.visible = true;
   }
 
-  const targetMapOverride = forcedMapId || (overrideMissionMap ? selectedMapId : null);
-  const m = campaign.startMission(index, player, tug, targetMapOverride);
+  const targetMapOverride = forcedMapId ? normalizeMapId(forcedMapId) : overrideMissionMap ? normalizeMapId(selectedMapId) : null;
+  let m;
+  try {
+    m = campaign.startMission(index, player, tug, targetMapOverride);
+  } catch (err) {
+    console.error('Mission load error:', err);
+    world.loadMap('forest');
+    m = campaign.startMission(index, player, tug, 'forest');
+    showWatchdogNotice(
+      `Map load error recovered cleanly (${err?.message || 'fallback terrain'}). Spawned on safe ground.`
+    );
+  }
   selectedMissionIndex = index;
   mapBadgeEl.textContent = getMapMeta(world.mapId).name;
 
@@ -1159,9 +1401,12 @@ function launchMission(index, fromRemote = false, forcedMapId = null) {
   gameState = 'PLAYING';
   hideAllOverlays();
   hud.classList.remove('hidden');
-  requestLockSafe();
+  syncTouchControlsVisibility();
+  if (!isTouchControlsEnabled()) {
+    requestLockSafe();
+  }
 
-  pushFeed(`${m.code}: ${m.title}${coop.isCoop() ? ' (Co-op)' : ''}`, 'gold');
+  pushFeed(`${m.code}: ${m.title} · ${getMapMeta(world.mapId).name}${coop.isCoop() ? ' (Co-op)' : ''}`, 'gold');
 }
 
 // --- Weapon & Action Helpers ---
@@ -1377,13 +1622,21 @@ mapContinueBtn.addEventListener('click', () => {
   if (mapReturnState === 'COOP_LOBBY') {
     openCoopLobby();
   } else {
-    // Highlight the first unlocked recommended mission for the chosen map!
+    // Highlight the first recommended mission for the chosen map!
     const meta = getMapMeta(selectedMapId);
-    const firstRec = meta.recommendedMissions.find((id) => campaign.isUnlocked(id - 1));
+    const firstRec = meta.recommendedMissions[0];
     if (firstRec) selectedMissionIndex = firstRec - 1;
     openCampaignMenu();
   }
 });
+
+if (mapLaunchNowBtn) {
+  mapLaunchNowBtn.addEventListener('click', () => {
+    const meta = getMapMeta(selectedMapId);
+    const firstRec = meta.recommendedMissions[0] || 1;
+    launchMission(firstRec - 1, false, selectedMapId);
+  });
+}
 
 btnMainControls.addEventListener('click', () => {
   sound.init();
@@ -1396,6 +1649,27 @@ tabBtnAudio.addEventListener('click', () => {
   sound.init();
   setSettingsTab('audio');
 });
+if (tabBtnDisplay) {
+  tabBtnDisplay.addEventListener('click', () => setSettingsTab('display'));
+}
+
+for (const btn of touchModeBtns) {
+  btn.addEventListener('click', () => {
+    displaySettings.touchMode = btn.dataset.touchMode || 'auto';
+    saveDisplaySettings();
+    syncTouchControlsVisibility();
+  });
+}
+
+for (const btn of qualityBtns) {
+  btn.addEventListener('click', () => {
+    applyQualitySettings(btn.dataset.quality || 'high');
+  });
+}
+
+if (watchdogDismissBtn) {
+  watchdogDismissBtn.addEventListener('click', hideWatchdogNotice);
+}
 
 audioMuteToggle.addEventListener('change', () => {
   sound.init();
@@ -1491,6 +1765,17 @@ unlockAllBtn.addEventListener('click', () => {
 });
 
 pauseResumeBtn.addEventListener('click', resumeFromPause);
+if (pauseUnstuckBtn) {
+  pauseUnstuckBtn.addEventListener('click', () => {
+    pauseScreen.classList.add('hidden');
+    gameState = 'PLAYING';
+    syncTouchControlsVisibility();
+    performSafeTeleport();
+    if (!isTouchControlsEnabled()) {
+      requestLockSafe();
+    }
+  });
+}
 pauseControlsBtn.addEventListener('click', () => openControlsScreen('PAUSED', 'controls'));
 pauseRestartBtn.addEventListener('click', () => launchMission(campaign.activeIndex));
 pauseMissionsBtn.addEventListener('click', openCampaignMenu);
@@ -1510,7 +1795,175 @@ endMainMenuBtn.addEventListener('click', showMainMenu);
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  const maxDpr = displaySettings.quality === 'low' ? 1.0 : displaySettings.quality === 'medium' ? 1.5 : 2.0;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  syncTouchControlsVisibility();
+});
+
+// --- Mobile / Touch Multi-Touch Controls Wiring ---
+if (touchJoyZone && touchJoyKnob) {
+  const maxJoyR = 40;
+  const updateJoyFromEvent = (e) => {
+    const dx = e.clientX - touchInput.joyCenterX;
+    const dy = e.clientY - touchInput.joyCenterY;
+    const len = Math.hypot(dx, dy);
+    const clamped = Math.min(len, maxJoyR);
+    const nx = len > 0.001 ? (dx / len) * (clamped / maxJoyR) : 0;
+    const ny = len > 0.001 ? (dy / len) * (clamped / maxJoyR) : 0;
+    touchInput.moveX = nx;
+    touchInput.moveY = ny;
+    touchInput.sprint = clamped / maxJoyR > 0.82;
+    touchJoyKnob.style.transform = `translate(${(nx * maxJoyR).toFixed(1)}px, ${(ny * maxJoyR).toFixed(1)}px)`;
+  };
+
+  touchJoyZone.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    e.preventDefault();
+    sound.init();
+    touchJoyZone.setPointerCapture?.(e.pointerId);
+    const rect = touchJoyZone.getBoundingClientRect();
+    touchInput.joyPointerId = e.pointerId;
+    touchInput.joyCenterX = rect.left + rect.width * 0.5;
+    touchInput.joyCenterY = rect.top + rect.height * 0.5;
+    updateJoyFromEvent(e);
+  });
+
+  touchJoyZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== touchInput.joyPointerId) return;
+    e.preventDefault();
+    updateJoyFromEvent(e);
+  });
+
+  const endJoy = (e) => {
+    if (e.pointerId !== touchInput.joyPointerId) return;
+    touchInput.joyPointerId = null;
+    touchInput.moveX = 0;
+    touchInput.moveY = 0;
+    touchInput.sprint = false;
+    touchJoyKnob.style.transform = 'translate(0px, 0px)';
+  };
+  touchJoyZone.addEventListener('pointerup', endJoy);
+  touchJoyZone.addEventListener('pointercancel', endJoy);
+}
+
+if (touchLookZone) {
+  touchLookZone.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'PLAYING' || touchInput.lookPointerId !== null) return;
+    e.preventDefault();
+    sound.init();
+    touchLookZone.setPointerCapture?.(e.pointerId);
+    touchInput.lookPointerId = e.pointerId;
+    touchInput.lookLastX = e.clientX;
+    touchInput.lookLastY = e.clientY;
+  });
+
+  touchLookZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== touchInput.lookPointerId || gameState !== 'PLAYING') return;
+    e.preventDefault();
+    const dx = e.clientX - touchInput.lookLastX;
+    const dy = e.clientY - touchInput.lookLastY;
+    touchInput.lookLastX = e.clientX;
+    touchInput.lookLastY = e.clientY;
+    const sens = player.drawing ? 0.0042 : 0.0062;
+    camState.yaw -= dx * sens;
+    camState.pitch = Math.max(-0.52, Math.min(0.88, camState.pitch + dy * sens));
+  });
+
+  const endLook = (e) => {
+    if (e.pointerId !== touchInput.lookPointerId) return;
+    touchInput.lookPointerId = null;
+  };
+  touchLookZone.addEventListener('pointerup', endLook);
+  touchLookZone.addEventListener('pointercancel', endLook);
+}
+
+if (tbtnBow) {
+  tbtnBow.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    e.preventDefault();
+    e.stopPropagation();
+    sound.init();
+    if (campaign.activeMission && campaign.activeMission.knifeOnly) {
+      performKnifeThrow();
+      return;
+    }
+    setWeapon('bow');
+    if (player.arrows > 0 && stamina.canUse()) {
+      touchInput.bowPointerId = e.pointerId;
+      tbtnBow.setPointerCapture?.(e.pointerId);
+      tbtnBow.classList.add('active');
+      player.drawing = true;
+      player.drawTime = 0;
+      sound.playBowDraw();
+    } else if (player.arrows <= 0) {
+      pushFeed('Out of arrows — use Knife or refill at an arrow crate!', 'warn');
+    }
+  });
+
+  const releaseTouchBow = (e) => {
+    if (e.pointerId !== touchInput.bowPointerId) return;
+    touchInput.bowPointerId = null;
+    tbtnBow.classList.remove('active');
+    if (gameState === 'PLAYING' && player.drawing) {
+      const power = Math.min(1, 0.25 + player.drawTime / 0.85);
+      player.drawing = false;
+      player.drawTime = 0;
+      if (player.arrows > 0) {
+        player.arrows--;
+        campaign.recordArrowFired();
+        player.yaw = camState.yaw + Math.PI;
+        will.root.rotation.y = player.yaw;
+        const { origin, shotDir } = computeAimRay(true);
+        will.triggerBowRelease();
+        weapons.fireArrow(origin, shotDir, power, player.pos);
+        broadcastWeapon('arrow', origin, shotDir, power);
+        updateWeaponUI();
+      }
+    }
+  };
+  tbtnBow.addEventListener('pointerup', releaseTouchBow);
+  tbtnBow.addEventListener('pointercancel', releaseTouchBow);
+}
+
+const bindTouchTap = (el, fn) => {
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    e.preventDefault();
+    e.stopPropagation();
+    sound.init();
+    fn();
+  });
+};
+
+bindTouchTap(tbtnPause, openPauseMenu);
+bindTouchTap(tbtnKnife, performKnifeThrow);
+bindTouchTap(tbtnInteract, tryInteract);
+bindTouchTap(tbtnSense, toggleRangerSense);
+bindTouchTap(tbtnStealth, () => {
+  if (!player.mounted) player.crouched = !player.crouched;
+});
+bindTouchTap(tbtnHood, () => {
+  player.hoodUp = !player.hoodUp;
+  will.setHoodUp(player.hoodUp);
+  pushFeed(player.hoodUp ? 'Ranger Hood pulled up (+Stealth)' : 'Ranger Hood lowered', player.hoodUp ? 'sense' : '');
+});
+bindTouchTap(tbtnTug, () => {
+  if (!tryMountToggle()) {
+    if (tug.whistle(player.pos)) {
+      pushFeed('Whistled for Tug — your shaggy pony is galloping to you!', 'gold');
+    }
+  }
+});
+bindTouchTap(tbtnJump, () => {
+  if (player.mounted) {
+    tug.jump();
+  } else if (!player.airborne) {
+    player.velY = 7.4;
+    player.airborne = true;
+    player.crouched = false;
+  }
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -1707,6 +2160,10 @@ function updatePlayer(dt) {
   if (controls.isHeld('moveBack', keys)) inputDir.sub(forward);
   if (controls.isHeld('moveRight', keys)) inputDir.add(right);
   if (controls.isHeld('moveLeft', keys)) inputDir.sub(right);
+  if (Math.hypot(touchInput.moveX, touchInput.moveY) > 0.12) {
+    inputDir.addScaledVector(right, touchInput.moveX);
+    inputDir.addScaledVector(forward, -touchInput.moveY);
+  }
   if (inputDir.lengthSq() > 0.001) inputDir.normalize();
 
   if (keys['KeyJ']) camState.yaw += dt * 1.8;
@@ -1732,7 +2189,7 @@ function updatePlayer(dt) {
     }
   }
 
-  const wantsSprint = controls.isHeld('sprint', keys);
+  const wantsSprint = controls.isHeld('sprint', keys) || touchInput.sprint;
   player.sprinting = false;
 
   if (player.mounted) {
@@ -2276,10 +2733,18 @@ function updateHUD(stealthInfo, missionInfo) {
   } else {
     interactPrompt.classList.add('hidden');
   }
+
+  if (tbtnInteract) tbtnInteract.classList.toggle('highlight', Boolean(promptMsg));
+  if (tbtnStealth) tbtnStealth.classList.toggle('active', player.crouched);
+  if (tbtnHood) tbtnHood.classList.toggle('active', player.hoodUp);
+  if (tbtnSense) tbtnSense.classList.toggle('active', player.senseActive);
+  if (tbtnTug) tbtnTug.classList.toggle('active', player.mounted);
 }
 
-// --- Boot: Sync persisted progress, audio & keybindings + check ?room=CODE Co-op invite link ---
+// --- Boot: Sync persisted progress, audio, display/quality & keybindings + check ?room=CODE Co-op invite link ---
 selectedMissionIndex = Math.min(campaign.lastMissionIndex, campaign.unlockedCount - 1);
+applyQualitySettings(displaySettings.quality);
+syncTouchControlsVisibility();
 syncAudioControlsUI();
 refreshDynamicKeyHints();
 renderCampaignMenu();
@@ -2346,6 +2811,9 @@ function animate(now) {
       if (damageFlashTimer <= 0) damageFlash.style.opacity = '0';
     }
     renderer.render(scene, camera);
+    if (awaitingFirstMissionFrame && world.terrainMesh && Number.isFinite(player.pos.x) && Number.isFinite(player.pos.z)) {
+      clearMapWatchdog();
+    }
   } else if (gameState === 'PAUSED' || gameState === 'ENDED') {
     // Pause heavy 3D shadow rendering underneath blurred modal overlays so buttons respond instantaneously!
     if (!pausedRenderedOnce) {

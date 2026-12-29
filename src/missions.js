@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createVillagerModel, createBanditModel, createTugModel } from './models.js';
-import { getTerrainHeight, LANDMARKS, disposeObject3D } from './world.js';
+import { getTerrainHeight, LANDMARKS, disposeObject3D, normalizeMapId } from './world.js';
 
 const STORAGE_KEY = 'rangers_apprentice_campaign_v3';
 
@@ -73,7 +73,7 @@ export const MISSIONS = [
     code: 'Mission 4',
     title: 'Urgent Dispatch',
     tag: 'Horseback Chase on Tug',
-    mapId: 'skandia',
+    mapId: 'outpost',
     weather: 'clear',
     haltBriefing:
       '“Raiders are riding hard for the Baron’s outpost, and Tug is the fastest mount in the fief. Jump the timber, watch for trail spikes, and loose from the saddle if they close in.”',
@@ -613,13 +613,13 @@ export class CampaignManager {
     this.onMissionComplete = onMissionComplete;
     this.onMissionFail = onMissionFail;
 
-    this.unlockedCount = 1; // 1..12
+    this.unlockedCount = MISSIONS.length; // All 28 missions & all 5 maps directly accessible!
     this.completedIds = new Set();
     this.oakleafIds = new Set(); // Missions where Optional Bonus Objective was earned!
     this.lastMissionIndex = 0;
     this._loadProgress();
 
-    this.activeIndex = Math.min(this.lastMissionIndex, this.unlockedCount - 1);
+    this.activeIndex = Math.min(this.lastMissionIndex, MISSIONS.length - 1);
     this.activeMission = MISSIONS[this.activeIndex];
     this.state = {};
     this.villager = null;
@@ -638,7 +638,7 @@ export class CampaignManager {
       if (raw) {
         const data = JSON.parse(raw);
         if (typeof data.unlockedCount === 'number') {
-          this.unlockedCount = Math.max(1, Math.min(MISSIONS.length, data.unlockedCount));
+          this.unlockedCount = Math.max(MISSIONS.length, Math.min(MISSIONS.length, data.unlockedCount));
         }
         if (Array.isArray(data.completedIds)) {
           this.completedIds = new Set(data.completedIds);
@@ -702,8 +702,8 @@ export class CampaignManager {
     this.activeMission = m;
 
     // Load the selected map (or this mission's assigned home map) BEFORE spawning mission props & actors!
-    const targetMap = overrideMapId || m.mapId || 'forest';
-    if (this.world.mapId !== targetMap) {
+    const targetMap = normalizeMapId(overrideMapId || m.mapId || 'forest');
+    if (this.world.mapId !== targetMap || !this.world.terrainMesh) {
       this.world.loadMap(targetMap);
     } else {
       this.world.clearMissionProps();
@@ -928,8 +928,8 @@ export class CampaignManager {
   }
 
   _setupMission4() {
-    this.state.outpost = this.world.spawnBaronOutpost(45, -41);
-    this.world.spawnAmbushTraps([[-17, 17], [-4, 8], [15, -7], [30, -24]]);
+    this.state.outpost = this.world.spawnBaronOutpost(40, -36);
+    this.world.spawnAmbushTraps([[-17, 17], [-4, 8], [15, -7], [28, -22]]);
     this.bandits.spawnSquad([
       { name: 'Bandit Outrider', isMounted: true, isArcher: true, startAlert: true, x: -26, z: 30, yaw: 2.3 },
       { name: 'Trail Pursuer', isMounted: true, isArcher: true, startAlert: true, x: -6, z: 14, yaw: 2.3 },
@@ -2018,7 +2018,7 @@ export class CampaignManager {
         }
       }
       const ridersAlive = this.bandits.getAliveCount();
-      if (player.pos.distanceTo(this.state.outpost.pos) < 8.5) {
+      if (this._anyRangerNear(player, partnerState, this.state.outpost.pos, 10.0)) {
         this._complete(`Sealed dispatch delivered to the Baron’s Outpost with ${Math.ceil(this.timerRemaining)}s to spare!`);
         return { objectives: [], waypoint: null };
       }
