@@ -987,12 +987,14 @@ function openPauseMenu() {
   pauseModeKicker.textContent = `GAME PAUSED · ${modeLabel}`;
   pauseMissionTitle.textContent = `${campaign.activeMission.code}: ${campaign.activeMission.title}`;
 
-  // Only Host or Singleplayer can change/restart the mission; Skip/Complete failsafe is Singleplayer-only
+  // Only Host or Singleplayer can change/restart the mission; Complete/Skip backup works in Singleplayer AND for Host on Final Episode!
   const canControlMission = !coop.isGuest();
+  const isFinalEp = Boolean(campaign.activeMission && campaign.activeMission.isFinalEpisode);
   pauseRestartBtn.classList.toggle('hidden', !canControlMission);
   pauseMissionsBtn.classList.toggle('hidden', !canControlMission);
-  if (pauseFinalEpBtn) pauseFinalEpBtn.classList.toggle('hidden', !canControlMission);
-  pauseSkipBtn.classList.toggle('hidden', coop.isCoop());
+  if (pauseFinalEpBtn) pauseFinalEpBtn.classList.toggle('hidden', !canControlMission || isFinalEp);
+  pauseSkipBtn.textContent = isFinalEp ? 'Complete / Skip Episode (F9)' : 'Skip / Complete Mission (F9)';
+  pauseSkipBtn.classList.toggle('hidden', coop.isGuest() || (coop.isCoop() && !isFinalEp));
 }
 
 function resumeFromPause() {
@@ -2086,7 +2088,8 @@ if (pauseFinalEpBtn) {
   });
 }
 pauseSkipBtn.addEventListener('click', () => {
-  if (coop.isCoop()) return;
+  const isFinalEp = Boolean(campaign.activeMission && campaign.activeMission.isFinalEpisode);
+  if (coop.isGuest() || (coop.isCoop() && !isFinalEp)) return;
   pauseScreen.classList.add('hidden');
   campaign.forceCompleteMission();
 });
@@ -2393,8 +2396,9 @@ window.addEventListener('keydown', (e) => {
 
   if (gameState !== 'PLAYING') return;
 
-  // Singleplayer F9 debug failsafe: Skip / Complete Mission cleanly
-  if (code === 'F9' && !coop.isCoop()) {
+  // F9 debug failsafe: Skip / Complete Mission cleanly (Singleplayer, or Host backup on Final Episode)
+  const isFinalEpHot = Boolean(campaign.activeMission && campaign.activeMission.isFinalEpisode);
+  if (code === 'F9' && (!coop.isCoop() || (coop.isHost() && isFinalEpHot))) {
     e.preventDefault();
     campaign.forceCompleteMission();
     return;
@@ -2474,9 +2478,11 @@ function updatePlayer(dt) {
   if (keys['KeyJ']) camState.yaw += dt * 1.8;
   if (keys['KeyL']) camState.yaw -= dt * 1.8;
 
+  const isFinalEp = Boolean(campaign.activeMission && campaign.activeMission.isFinalEpisode);
   if (player.drawing) {
     player.drawTime = Math.min(1.2, player.drawTime + dt);
-    stamina.drain(dt * (player.drawTime > 0.8 ? 16 : 9));
+    const drawDrain = (player.drawTime > 0.8 ? 16 : 9) * (isFinalEp ? 0.5 : 1.0);
+    stamina.drain(dt * drawDrain);
     if (!stamina.canUse()) {
       const power = Math.min(1, 0.25 + player.drawTime / 0.85);
       player.drawing = false;
@@ -2587,10 +2593,12 @@ function updatePlayer(dt) {
     }
   }
 
-  stamina.update(dt);
+  stamina.update(isFinalEp ? dt * 1.9 : dt);
 
-  if (player.hp < player.maxHp && elapsed - player.lastHitTime > 7.5) {
-    player.hp = Math.min(player.maxHp, player.hp + dt * 2.8);
+  const regenDelay = isFinalEp ? 2.5 : 7.5;
+  const regenRate = isFinalEp ? 12.0 : 2.8;
+  if (player.hp < player.maxHp && elapsed - player.lastHitTime > regenDelay) {
+    player.hp = Math.min(player.maxHp, player.hp + dt * regenRate);
   }
 
   const drawRatio = player.drawing ? Math.min(1, player.drawTime / 0.85) : 0;
@@ -3012,6 +3020,8 @@ function updateHUD(stealthInfo, missionInfo) {
 
   timeBadge.textContent = world.getTimeLabel();
   banditCountEl.textContent = `Hostiles: ${bandits.getAliveCount()}`;
+  arrowCountEl.textContent = String(player.arrows);
+  knifeCountEl.textContent = String(player.knives);
 
   // Mission 8 Knife-Only anti-softlock: if 0 knives left in hand, recover furthest unreachable stray knife!
   if (campaign.activeMission && campaign.activeMission.knifeOnly && player.knives <= 0 && weapons.projectiles.length === 0) {

@@ -15,6 +15,7 @@ export class BanditManager {
 
     this.bandits = [];
     this.enemyArrows = [];
+    this.damageScale = 1.0;
     this.raycaster = new THREE.Raycaster();
     this.cloakBlend = 0; // 0..1 smooth environmental cloak camouflage
     this.smoothedExposure = 0.22; // 0..1 baseline environmental visibility
@@ -90,6 +91,8 @@ export class BanditManager {
         hornBlown: false,
         fenceTarget: s.fenceTarget || null,
         stuckTime: 0,
+        totalStuckTime: 0,
+        farTime: 0,
         pulseBeacon: null,
         trackTimer: 0,
         fallAnim: 0,
@@ -751,9 +754,10 @@ export class BanditManager {
           } else if (b.attackCooldown <= 0) {
             b.model.rightArm.rotation.x = -1.75;
             if (!targetingPartner) {
-              this.onPlayerDamage(b.isBoss ? 24 : b.isFlanker ? 12 : 16, b.name);
+              const rawDmg = b.isBoss ? 24 : b.isFlanker ? 12 : 16;
+              this.onPlayerDamage(Math.max(4, Math.round(rawDmg * (this.damageScale || 1))), b.name);
             }
-            b.attackCooldown = b.isBoss ? 1.45 : b.isFlanker ? 0.95 : 1.25;
+            b.attackCooldown = b.isBoss ? 1.65 : b.isFlanker ? 1.15 : 1.4;
           }
         }
         b.model.setStatusIcon('alerted', 1);
@@ -812,21 +816,26 @@ export class BanditManager {
         this.world.resolveCollisions(b.pos, 0.52, b.pos.y, false);
         b._lastMoved = Math.hypot(b.pos.x - beforeX, b.pos.z - beforeZ);
 
-        // Anti-stuck watchdog: if an enemy is jammed against a rock/wall for >2.2s, nudge safely into open space!
+        // Anti-stuck watchdog: pull stuck enemies onto clear ground at 1.8s, auto-clear if still jammed > 6.5s!
         if (b._lastMoved < 0.025) {
           b.stuckTime += dt;
-          if (b.stuckTime > 2.2) {
+          b.totalStuckTime = (b.totalStuckTime || 0) + dt;
+          if (b.stuckTime > 1.8) {
             b.stuckTime = 0;
             const freed = this.world.findSafeSpawn(
-              b.pos.x + (Math.random() - 0.5) * 4.5,
-              b.pos.z + (Math.random() - 0.5) * 4.5,
-              0.8
+              playerPos.x + (Math.random() - 0.5) * 14,
+              playerPos.z + (Math.random() - 0.5) * 14,
+              0.9
             );
             b.pos.x = freed.x;
             b.pos.z = freed.z;
           }
+          if (b.totalStuckTime > 6.5) {
+            b.hp = 0;
+          }
         } else {
           b.stuckTime = 0;
+          b.totalStuckTime = Math.max(0, (b.totalStuckTime || 0) - dt * 0.5);
         }
 
         b.trackTimer += dt * Math.abs(moveSpeed);
@@ -842,7 +851,7 @@ export class BanditManager {
           b.hp -= 25 * dt;
         }
       }
-      if (!Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || b.pos.y < -15 || Math.hypot(b.pos.x, b.pos.z) > 85 || b.hp <= 0) {
+      if (!Number.isFinite(b.pos.x) || !Number.isFinite(b.pos.z) || b.pos.y < -10 || Math.hypot(b.pos.x, b.pos.z) > 78 || b.hp <= 0) {
         b.alive = false;
         b.hp = 0;
         b.state = 'DEAD';
@@ -912,7 +921,7 @@ export class BanditManager {
 
       const pCenter = playerPos.clone().add(new THREE.Vector3(0, mounted ? 1.8 : 1.0, 0));
       if (playerAlive && a.pos.distanceTo(pCenter) < 0.95) {
-        this.onPlayerDamage(14, 'Bandit Archer');
+        this.onPlayerDamage(Math.max(4, Math.round(14 * (this.damageScale || 1))), 'Bandit Archer');
         this.scene.remove(a.mesh);
         disposeObject3D(a.mesh, this.world.textures);
         this.enemyArrows.splice(i, 1);
