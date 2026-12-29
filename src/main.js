@@ -3258,10 +3258,48 @@ if (inviteRoom) {
   openCoopLobby(inviteRoom);
 }
 
+// --- Desktop Performance Benchmark Hook (?bench=1 or window.runPerfBenchmark()) ---
+let benchmarkActive = false;
+async function launchPerfBenchmark(options = {}) {
+  const mod = await import('./benchmark.js');
+  return mod.runPerfBenchmark(
+    {
+      renderer,
+      scene,
+      camera,
+      world,
+      will,
+      tug,
+      bandits,
+      hideAllOverlays,
+      hud,
+      setBenchmarkMode(active) {
+        benchmarkActive = Boolean(active);
+        if (!benchmarkActive) {
+          gameState = 'MAIN_MENU';
+          mainMenuScreen.classList.remove('hidden');
+        }
+      }
+    },
+    options
+  );
+}
+window.runPerfBenchmark = launchPerfBenchmark;
+
+if (urlParams.get('bench') === '1' || urlParams.get('bench') === 'true') {
+  const framesParam = Number(urlParams.get('frames')) || 120;
+  launchPerfBenchmark({
+    sampleFrames: framesParam,
+    report: urlParams.get('report') === '1',
+    showcase: urlParams.get('showcase') === '1'
+  });
+}
+
 // --- Singleton Main Loop (guaranteed single requestAnimationFrame instance!) ---
 let lastTime = performance.now();
 function animate(now) {
   animFrameId = requestAnimationFrame(animate);
+  if (benchmarkActive) return;
   const dt = Math.min(0.05, Math.max(0.0001, (now - lastTime) / 1000));
   lastTime = now;
   elapsed += dt;

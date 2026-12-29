@@ -31,7 +31,30 @@ export function disposeObject3D(root, keepTextures = null) {
         if (typeof m.dispose === 'function') m.dispose();
       }
     }
+    if (typeof node.dispose === 'function') {
+      node.dispose();
+    }
   });
+}
+
+function createInstancedBatch(geometry, material, matrices, { colors = null, castShadow = false, receiveShadow = false } = {}) {
+  if (!matrices || matrices.length === 0) {
+    geometry.dispose();
+    return null;
+  }
+  const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
+  for (let i = 0; i < matrices.length; i++) {
+    mesh.setMatrixAt(i, matrices[i]);
+    if (colors && colors[i]) {
+      mesh.setColorAt(i, colors[i]);
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 function seededRand(seed) {
@@ -47,7 +70,7 @@ export const MAP_REGISTRY = {
     id: 'forest',
     seed: 8412,
     defaultTimeOfDay: 0.27,
-    terrain: { low: 0x2d4026, mid: 0x3f5833, high: 0x4f643c, textureKey: 'ground', roughness: 0.95, heightScale: 5.5, trailColor: 0x6d583e },
+    terrain: { low: 0x627c55, mid: 0x829c6e, high: 0x9cb07c, textureKey: 'ground', roughness: 0.95, heightScale: 5.5, trailColor: 0x6d583e },
     lighting: {
       skyNight: 0x0c1622,
       skyDay: 0x95b3a7,
@@ -609,7 +632,7 @@ export class ForestWorld {
       vertexColors: true,
       roughness: tp.roughness,
       metalness: 0.0,
-      flatShading: true
+      flatShading: false
     });
 
     this.terrainMesh = new THREE.Mesh(geo, mat);
@@ -624,22 +647,30 @@ export class ForestWorld {
     );
     this.raidCurve = curve;
 
-    const pathMat = flatMat(spec.terrain.trailColor, {
+    const pathMat = new THREE.MeshStandardMaterial({
+      color: spec.terrain.trailColor,
+      roughness: 0.94,
+      metalness: 0.0,
       polygonOffset: true,
       polygonOffsetFactor: -1
     });
     const samples = 95;
+    const dummy = new THREE.Object3D();
+    const mats = [];
     for (let i = 0; i < samples; i++) {
       const pt = curve.getPoint(i / samples);
       const next = curve.getPoint(Math.min(1, (i + 1) / samples));
       const ang = Math.atan2(next.x - pt.x, next.z - pt.z);
-      const patch = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.4, 0.09, 7), pathMat);
-      patch.position.set(pt.x, getTerrainHeight(pt.x, pt.z) + 0.02, pt.z);
-      patch.rotation.y = ang;
-      patch.scale.set(1, 1, 1.35);
-      patch.receiveShadow = true;
-      this.envGroup.add(patch);
+      dummy.position.set(pt.x, getTerrainHeight(pt.x, pt.z) + 0.02, pt.z);
+      dummy.rotation.set(0, ang, 0);
+      dummy.scale.set(1, 1, 1.35);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
     }
+    const trailInst = createInstancedBatch(new THREE.CylinderGeometry(2.15, 2.4, 0.09, 10), pathMat, mats, {
+      receiveShadow: true
+    });
+    if (trailInst) this.envGroup.add(trailInst);
   }
 
   // =========================================================================
@@ -688,38 +719,88 @@ export class ForestWorld {
       }
     };
 
-    // High Perimeter Stone Fortress Curtain Walls & Corner Lookout Towers (wide courtyard ringR = 76)
+    // High Perimeter Stone Fortress Curtain Walls, Battlements & Corner Lookout Towers (instanced)
     const ringR = 76;
     const segs = 22;
+    const dummy = new THREE.Object3D();
+    const wallMats = [];
+    const walkMats = [];
+    const merlonMats = [];
+    const towerMats = [];
+    const towerCapMats = [];
+
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       const wx = Math.cos(a) * ringR;
       const wz = Math.sin(a) * ringR;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(23, 9.5, 3.2), stoneMat);
-      wall.position.set(wx, getTerrainHeight(wx, wz) + 4.5, wz);
-      wall.rotation.y = -a + Math.PI / 2;
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      this.envGroup.add(wall);
-      this.worldSolidMeshes.push(wall);
+      const wy = getTerrainHeight(wx, wz);
+      const yaw = -a + Math.PI / 2;
 
-      const walk = new THREE.Mesh(new THREE.BoxGeometry(22, 0.35, 2.2), woodMat);
-      walk.position.set(wx * 0.955, getTerrainHeight(wx, wz) + 7.2, wz * 0.955);
-      walk.rotation.y = -a + Math.PI / 2;
-      this.envGroup.add(walk);
+      dummy.position.set(wx, wy + 4.5, wz);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      wallMats.push(dummy.matrix.clone());
+
+      // Battlement crenellations along curtain wall top
+      const txDir = Math.cos(yaw);
+      const tzDir = -Math.sin(yaw);
+      for (let m = -3; m <= 3; m++) {
+        const off = m * 3.1;
+        dummy.position.set(wx + txDir * off, wy + 9.75, wz + tzDir * off);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        merlonMats.push(dummy.matrix.clone());
+      }
+
+      dummy.position.set(wx * 0.955, wy + 7.2, wz * 0.955);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      walkMats.push(dummy.matrix.clone());
 
       if (i % 4 === 0) {
         const tx = Math.cos(a) * (ringR - 1);
         const tz = Math.sin(a) * (ringR - 1);
         const ty = getTerrainHeight(tx, tz);
-        const tower = new THREE.Mesh(new THREE.BoxGeometry(6.8, 15.5, 6.8), darkStoneMat);
-        tower.position.set(tx, ty + 7.5, tz);
-        tower.castShadow = true;
-        this.envGroup.add(tower);
-        this.worldSolidMeshes.push(tower);
+        dummy.position.set(tx, ty + 7.5, tz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        towerMats.push(dummy.matrix.clone());
+
+        dummy.position.set(tx, ty + 16.3, tz);
+        dummy.rotation.set(0, yaw + Math.PI / 4, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        towerCapMats.push(dummy.matrix.clone());
+
         this.colliders.push({ x: tx, z: tz, r: 4.0, height: 15, kind: 'ruin' });
       }
     }
+
+    const wallInst = createInstancedBatch(new THREE.BoxGeometry(23, 9.5, 3.2), stoneMat, wallMats, {
+      castShadow: true,
+      receiveShadow: true
+    });
+    const merlonInst = createInstancedBatch(new THREE.BoxGeometry(1.5, 1.35, 1.1), darkStoneMat, merlonMats);
+    const walkInst = createInstancedBatch(new THREE.BoxGeometry(22, 0.35, 2.2), woodMat, walkMats);
+    const towerInst = createInstancedBatch(new THREE.BoxGeometry(6.8, 15.5, 6.8), darkStoneMat, towerMats, {
+      castShadow: true
+    });
+    const towerCapInst = createInstancedBatch(new THREE.ConeGeometry(5.6, 3.4, 4), bannerMat, towerCapMats);
+    if (wallInst) {
+      this.envGroup.add(wallInst);
+      this.worldSolidMeshes.push(wallInst);
+    }
+    if (merlonInst) this.envGroup.add(merlonInst);
+    if (walkInst) this.envGroup.add(walkInst);
+    if (towerInst) {
+      this.envGroup.add(towerInst);
+      this.worldSolidMeshes.push(towerInst);
+    }
+    if (towerCapInst) this.envGroup.add(towerCapInst);
 
     // Inner Courtyard Gatehouse, Dark Stone Alcoves & Raised Wooden Walkways
     const alcoves = [
@@ -768,7 +849,9 @@ export class ForestWorld {
     this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
     this._addArrowRefill(LANDMARKS.camp.x - 4.5, LANDMARKS.camp.z + 5.0);
 
-    // Sparse courtyard ornamental trees & shadowed stone pillars
+    // Sparse courtyard shadowed stone pillars with capitals (instanced)
+    const pillarMats = [];
+    const capMats = [];
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const rad = 28 + (i % 3) * 11;
@@ -776,14 +859,28 @@ export class ForestWorld {
       const pz = Math.sin(a) * rad;
       if (this._isNearTrail(px, pz, 5.5)) continue;
       const py = getTerrainHeight(px, pz);
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.6, 1.6), darkStoneMat);
-      pillar.position.set(px, py + 2.3, pz);
-      pillar.castShadow = true;
-      this.envGroup.add(pillar);
-      this.worldSolidMeshes.push(pillar);
+      dummy.position.set(px, py + 2.3, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      pillarMats.push(dummy.matrix.clone());
+
+      dummy.position.set(px, py + 4.72, pz);
+      dummy.updateMatrix();
+      capMats.push(dummy.matrix.clone());
+
       this.colliders.push({ x: px, z: pz, r: 1.15, height: 4.6, kind: 'ruin' });
       this.stealthBushes.push({ x: px, z: pz, r: 2.2 });
     }
+    const pillarInst = createInstancedBatch(new THREE.BoxGeometry(1.55, 4.6, 1.55), darkStoneMat, pillarMats, {
+      castShadow: true
+    });
+    const pCapInst = createInstancedBatch(new THREE.BoxGeometry(2.05, 0.34, 2.05), stoneMat, capMats);
+    if (pillarInst) {
+      this.envGroup.add(pillarInst);
+      this.worldSolidMeshes.push(pillarInst);
+    }
+    if (pCapInst) this.envGroup.add(pCapInst);
   }
 
   // =========================================================================
@@ -841,7 +938,9 @@ export class ForestWorld {
       this.stealthBushes.push({ x: a.x - 3.5, z: a.z + 2.5, r: 2.2 });
     }
 
-    // Towering Canyon Cliff Boulders flanking the pass
+    // Towering Canyon Cliff Boulders flanking the pass (instanced)
+    const dummy = new THREE.Object3D();
+    const boulderMats = [];
     for (let i = 0; i < 68; i++) {
       const x = (this.rand() - 0.5) * 150;
       const z = (this.rand() - 0.5) * 150;
@@ -850,19 +949,28 @@ export class ForestWorld {
       if (Math.hypot(x - LANDMARKS.camp.x, z - LANDMARKS.camp.z) < 12) continue;
       const y = getTerrainHeight(x, z);
       const rad = 1.6 + this.rand() * 2.8;
-      const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), stoneMat);
-      boulder.position.set(x, y + rad * 0.65, z);
-      boulder.scale.set(1.2, 0.9 + this.rand() * 0.9, 1.0);
-      boulder.castShadow = true;
-      boulder.receiveShadow = true;
-      this.envGroup.add(boulder);
-      this.worldSolidMeshes.push(boulder);
+      dummy.position.set(x, y + rad * 0.65, z);
+      dummy.rotation.set(this.rand() * 0.4, this.rand() * Math.PI * 2, this.rand() * 0.4);
+      dummy.scale.set(rad * 1.2, rad * (0.9 + this.rand() * 0.9), rad * 1.0);
+      dummy.updateMatrix();
+      boulderMats.push(dummy.matrix.clone());
       this.colliders.push({ x, z, r: rad * 0.92, height: rad * 1.5, kind: 'rock' });
     }
+    const boulderInst = createInstancedBatch(new THREE.DodecahedronGeometry(1, 1), stoneMat, boulderMats, {
+      castShadow: true,
+      receiveShadow: true
+    });
+    if (boulderInst) {
+      this.envGroup.add(boulderInst);
+      this.worldSolidMeshes.push(boulderInst);
+    }
 
-    // Canyon scree piles & shadowed rock cover alcoves (strictly canyon geology — NO forest pines or ferns!)
-    const screeMat = flatMat(0x5b554a);
-    const darkRockMat = flatMat(0x46423b);
+    // Canyon scree piles & shadowed rock cover alcoves (instanced, strictly canyon geology)
+    const screeInstMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, flatShading: true });
+    const screeColA = new THREE.Color(0x5b554a);
+    const screeColB = new THREE.Color(0x46423b);
+    const screeMats = [];
+    const screeCols = [];
     let placedScree = 0;
     let attempts = 0;
     while (placedScree < 62 && attempts < 600) {
@@ -874,16 +982,18 @@ export class ForestWorld {
       if (this._isNearTrail(x, z, 3.8)) continue;
       const y = getTerrainHeight(x, z);
       const scale = 0.8 + this.rand() * 0.85;
-      const pile = new THREE.Group();
-      pile.position.set(x, y, z);
       for (let j = 0; j < 3; j++) {
-        const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65 * scale, 0), j === 0 ? darkRockMat : screeMat);
-        stone.position.set((this.rand() - 0.5) * 0.9 * scale, 0.35 * scale, (this.rand() - 0.5) * 0.9 * scale);
-        stone.scale.set(1.2, 0.58, 1.0);
-        stone.castShadow = true;
-        pile.add(stone);
+        dummy.position.set(
+          x + (this.rand() - 0.5) * 0.9 * scale,
+          y + 0.35 * scale,
+          z + (this.rand() - 0.5) * 0.9 * scale
+        );
+        dummy.rotation.set(this.rand() * 0.5, this.rand() * Math.PI * 2, this.rand() * 0.5);
+        dummy.scale.set(0.78 * scale, 0.38 * scale, 0.65 * scale);
+        dummy.updateMatrix();
+        screeMats.push(dummy.matrix.clone());
+        screeCols.push(j === 0 ? screeColB : screeColA);
       }
-      this.envGroup.add(pile);
       this.stealthBushes.push({ x, z, r: 1.75 * scale });
       placedScree++;
     }
@@ -896,13 +1006,21 @@ export class ForestWorld {
     ];
     for (const [cx, cz] of canyonCover) {
       const cy = getTerrainHeight(cx, cz);
-      const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), darkRockMat);
-      slab.position.set(cx, cy + 0.55, cz);
-      slab.scale.set(1.4, 0.65, 1.1);
-      slab.castShadow = true;
-      this.envGroup.add(slab);
+      dummy.position.set(cx, cy + 0.55, cz);
+      dummy.rotation.set(0, 0.4, 0);
+      dummy.scale.set(1.6, 0.75, 1.25);
+      dummy.updateMatrix();
+      screeMats.push(dummy.matrix.clone());
+      screeCols.push(screeColB);
       this.stealthBushes.push({ x: cx, z: cz, r: 2.0 });
     }
+
+    const screeInst = createInstancedBatch(new THREE.DodecahedronGeometry(1, 0), screeInstMat, screeMats, {
+      colors: screeCols,
+      castShadow: true,
+      receiveShadow: true
+    });
+    if (screeInst) this.envGroup.add(screeInst);
 
     this._addCampfire(LANDMARKS.camp.x, LANDMARKS.camp.z, 1.15);
     this._addArrowRefill(LANDMARKS.village.x + 6, LANDMARKS.village.z + 1.5);
@@ -1133,8 +1251,10 @@ export class ForestWorld {
       this.stealthBushes.push({ x: tx, z: tz, r: 2.7 });
     }
 
-    // Open-Gate Frontier Timber Palisade Stockade around the Outpost Courtyard (wide open front & side roads!)
+    // Open-Gate Frontier Timber Palisade Stockade around the Outpost Courtyard (instanced)
     const stakeCount = 26;
+    const dummy = new THREE.Object3D();
+    const stakeMats = [];
     for (let i = 0; i < stakeCount; i++) {
       const a = (i / stakeCount) * Math.PI * 2;
       const deg = ((a * 180) / Math.PI + 360) % 360;
@@ -1142,12 +1262,20 @@ export class ForestWorld {
       const sx = c.x + Math.cos(a) * 16.5;
       const sz = c.z + Math.sin(a) * 16.5;
       const sy = getTerrainHeight(sx, sz);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 3.6, 6), timberMat);
-      post.position.set(sx, sy + 1.7, sz);
-      post.castShadow = true;
-      this.envGroup.add(post);
-      this.worldSolidMeshes.push(post);
+      dummy.position.set(sx, sy + 1.7, sz);
+      dummy.rotation.set(0, a, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      stakeMats.push(dummy.matrix.clone());
       this.colliders.push({ x: sx, z: sz, r: 0.65, height: 3.6 });
+    }
+    const stakeInst = createInstancedBatch(new THREE.CylinderGeometry(0.22, 0.32, 3.6, 8), timberMat, stakeMats, {
+      castShadow: true,
+      receiveShadow: true
+    });
+    if (stakeInst) {
+      this.envGroup.add(stakeInst);
+      this.worldSolidMeshes.push(stakeInst);
     }
 
     // Frontier Earth-and-Timber Redoubt Berms & Roadside Watchposts (completely distinct from Castle Redmont!)
@@ -1206,33 +1334,75 @@ export class ForestWorld {
     const thatchMat = flatMat(0x8c774a);
     const charMat = flatMat(0x282320);
 
+    const stoneChimneyMat = flatMat(0x6d6e69);
+    const windowGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xe6b562,
+      emissive: 0xd98a2b,
+      emissiveIntensity: 0.55,
+      roughness: 0.5
+    });
+
     const buildCottage = (x, z, yaw, burned = false) => {
       const g = new THREE.Group();
       const y = getTerrainHeight(x, z);
       g.position.set(x, y, z);
       g.rotation.y = yaw;
 
+      // Stone foundation plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.45, 4.3), stoneChimneyMat);
+      plinth.position.y = 0.22;
+      plinth.receiveShadow = true;
+      g.add(plinth);
+
       const walls = new THREE.Mesh(
-        new THREE.BoxGeometry(5.2, 3.0, 4.0),
+        new THREE.BoxGeometry(5.2, 2.9, 4.0),
         burned ? charMat : plasterMat
       );
-      walls.position.y = 1.5;
+      walls.position.y = 1.65;
       walls.castShadow = true;
       walls.receiveShadow = true;
       g.add(walls);
 
+      // Half-timber corner posts & cross-beams
+      const beamMat = burned ? charMat : timberMat;
+      for (const [bx, bz] of [[-2.58, -1.98], [2.58, -1.98], [-2.58, 1.98], [2.58, 1.98]]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.95, 0.24), beamMat);
+        post.position.set(bx, 1.65, bz);
+        g.add(post);
+      }
+      const eavesBeam = new THREE.Mesh(new THREE.BoxGeometry(5.45, 0.22, 4.25), beamMat);
+      eavesBeam.position.y = 3.05;
+      g.add(eavesBeam);
+
       const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(4.1, 2.3, 4),
+        new THREE.ConeGeometry(4.35, 2.45, 4),
         burned ? charMat : thatchMat
       );
-      roof.position.y = 4.1;
+      roof.position.y = 4.25;
       roof.rotation.y = Math.PI / 4;
       roof.castShadow = true;
       g.add(roof);
 
-      const door = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.9, 0.14), timberMat);
-      door.position.set(0, 0.95, 2.02);
+      // Stone chimney
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.3, 0.72), stoneChimneyMat);
+      chimney.position.set(1.65, 4.3, -0.75);
+      chimney.castShadow = true;
+      g.add(chimney);
+
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.95, 0.16), beamMat);
+      door.position.set(0, 1.15, 2.02);
       g.add(door);
+
+      // Framed windows on front & sides
+      if (!burned) {
+        for (const wx of [-1.45, 1.45]) {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.72, 0.14), timberMat);
+          frame.position.set(wx, 1.85, 2.01);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.52, 0.16), windowGlowMat);
+          pane.position.set(wx, 1.85, 2.02);
+          g.add(frame, pane);
+        }
+      }
 
       this.envGroup.add(g);
       this.worldSolidMeshes.push(walls);
@@ -1340,6 +1510,8 @@ export class ForestWorld {
     const crateMat = flatMat(0x755331);
 
     const stakeCount = 34;
+    const dummy = new THREE.Object3D();
+    const stakeMats = [];
     for (let i = 0; i < stakeCount; i++) {
       const a = (i / stakeCount) * Math.PI * 2;
       const deg = ((a * 180) / Math.PI + 360) % 360;
@@ -1350,16 +1522,23 @@ export class ForestWorld {
       const sz = c.z + Math.sin(a) * radius;
       const sy = getTerrainHeight(sx, sz);
 
-      const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.28, 0.36, 3.3 + (i % 3) * 0.25, 6),
-        palisadeMat
-      );
-      post.position.set(sx, sy + 1.5, sz);
-      post.castShadow = true;
-      post.receiveShadow = true;
-      this.envGroup.add(post);
-      this.worldSolidMeshes.push(post);
+      const hScale = 1.0 + (i % 3) * 0.08;
+      dummy.position.set(sx, sy + 1.5 * hScale, sz);
+      dummy.rotation.set(0, a, 0);
+      dummy.scale.set(1, hScale, 1);
+      dummy.updateMatrix();
+      stakeMats.push(dummy.matrix.clone());
       this.colliders.push({ x: sx, z: sz, r: 0.72, height: 3.4 });
+    }
+    const stakeInst = createInstancedBatch(
+      new THREE.CylinderGeometry(0.18, 0.36, 3.35, 8),
+      palisadeMat,
+      stakeMats,
+      { castShadow: true, receiveShadow: true }
+    );
+    if (stakeInst) {
+      this.envGroup.add(stakeInst);
+      this.worldSolidMeshes.push(stakeInst);
     }
 
     this._addCampfire(c.x - 0.5, c.z + 1.0, 1.25);
@@ -1510,10 +1689,15 @@ export class ForestWorld {
   /** Strictly scoped to Redmont Forest ONLY — blocked on all Castle, Outpost, Canyon, and Snow maps! */
   _buildForestPinesAndFerns(treeTarget = 175, bushTarget = 72) {
     if (this.mapId !== 'forest') return;
-    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.96, flatShading: true });
-    const pineMats = [flatMat(0x28422b), flatMat(0x314d31), flatMat(0x223827), flatMat(0x3b5835)];
-    const bushMats = [flatMat(0x355331), flatMat(0x416036), flatMat(0x2b4628)];
-    const fernMat = flatMat(0x466d37);
+    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.94, flatShading: false });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.02, flatShading: true });
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02, flatShading: false });
+    const fernMat = new THREE.MeshStandardMaterial({ color: 0x466d37, roughness: 0.86, flatShading: true });
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide });
+
+    const pineColors = [new THREE.Color(0x28422b), new THREE.Color(0x314d31), new THREE.Color(0x223827), new THREE.Color(0x3b5835)];
+    const bushColors = [new THREE.Color(0x355331), new THREE.Color(0x416036), new THREE.Color(0x2b4628)];
+    const grassColors = [new THREE.Color(0x4a6b37), new THREE.Color(0x577840), new THREE.Color(0x3d5c2e), new THREE.Color(0x648247)];
 
     const isClearZone = (x, z, pad = 0) => {
       if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 16 + pad) return true;
@@ -1522,6 +1706,11 @@ export class ForestWorld {
       if (Math.hypot(x - LANDMARKS.tugSpawn.x, z - LANDMARKS.tugSpawn.z) < 6) return true;
       return this._isNearTrail(x, z, 4.5 + pad);
     };
+
+    const dummy = new THREE.Object3D();
+    const trunkMats = [];
+    const tierMats = [[], [], []];
+    const tierCols = [[], [], []];
 
     let placedTrees = 0;
     let attempts = 0;
@@ -1533,34 +1722,50 @@ export class ForestWorld {
 
       const y = getTerrainHeight(x, z);
       const scale = 0.8 + this.rand() * 0.95;
-      const g = new THREE.Group();
-      g.position.set(x, y, z);
-
       const trunkH = 3.2 * scale;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.36 * scale, trunkH, 6), barkMat);
-      trunk.position.y = trunkH * 0.5;
-      trunk.castShadow = true;
-      g.add(trunk);
+      const leanX = (this.rand() - 0.5) * 0.05;
+      const leanZ = (this.rand() - 0.5) * 0.05;
 
-      const foliageMat = pineMats[Math.floor(this.rand() * pineMats.length)];
+      dummy.position.set(x, y + trunkH * 0.5, z);
+      dummy.rotation.set(leanX, this.rand() * Math.PI * 2, leanZ);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      trunkMats.push(dummy.matrix.clone());
+
+      const baseCol = pineColors[Math.floor(this.rand() * pineColors.length)];
       for (let t = 0; t < 3; t++) {
-        const coneR = (2.3 - t * 0.52) * scale;
-        const coneH = (3.4 - t * 0.45) * scale;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7), foliageMat);
-        cone.position.y = trunkH + t * (1.85 * scale) + 0.6 * scale;
-        cone.rotation.y = this.rand() * Math.PI;
-        cone.castShadow = true;
-        g.add(cone);
+        dummy.position.set(x, y + trunkH + t * (1.85 * scale) + 0.6 * scale, z);
+        dummy.rotation.set(leanX, this.rand() * Math.PI * 2, leanZ);
+        dummy.scale.set(scale, scale, scale);
+        dummy.updateMatrix();
+        tierMats[t].push(dummy.matrix.clone());
+        tierCols[t].push(baseCol);
       }
 
-      this.envGroup.add(g);
-      this.worldSolidMeshes.push(trunk);
       this.colliders.push({ x, z, r: 0.65 * scale, height: trunkH + 5 * scale, kind: 'tree', canopyR: 2.8 * scale });
       placedTrees++;
     }
 
-    // Forest Rocks
-    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.95, flatShading: true });
+    const trunkInst = createInstancedBatch(new THREE.CylinderGeometry(0.22, 0.38, 3.2, 8), barkMat, trunkMats, {
+      castShadow: true
+    });
+    if (trunkInst) {
+      this.envGroup.add(trunkInst);
+      this.worldSolidMeshes.push(trunkInst);
+    }
+    for (let t = 0; t < 3; t++) {
+      const coneR = 2.35 - t * 0.52;
+      const coneH = 3.45 - t * 0.45;
+      const inst = createInstancedBatch(new THREE.ConeGeometry(coneR, coneH, 7), pineMat, tierMats[t], {
+        colors: tierCols[t],
+        castShadow: true
+      });
+      if (inst) this.envGroup.add(inst);
+    }
+
+    // Forest Rocks (instanced, smoother bevel)
+    const rockMat = new THREE.MeshStandardMaterial({ map: this.textures.stone, roughness: 0.93, flatShading: true });
+    const rockMats = [];
     let placedRocks = 0;
     attempts = 0;
     while (placedRocks < 32 && attempts < 400) {
@@ -1570,17 +1775,26 @@ export class ForestWorld {
       if (isClearZone(x, z, -1.5)) continue;
       const y = getTerrainHeight(x, z);
       const r = 0.75 + this.rand() * 0.95;
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
-      rock.position.set(x, y + r * 0.52, z);
-      rock.scale.set(1.15, 0.78, 0.95 + this.rand() * 0.35);
-      rock.castShadow = true;
-      this.envGroup.add(rock);
-      this.worldSolidMeshes.push(rock);
+      dummy.position.set(x, y + r * 0.52, z);
+      dummy.rotation.set(this.rand() * 0.5, this.rand() * Math.PI * 2, this.rand() * 0.5);
+      dummy.scale.set(r * 1.15, r * 0.78, r * (0.95 + this.rand() * 0.35));
+      dummy.updateMatrix();
+      rockMats.push(dummy.matrix.clone());
       this.colliders.push({ x, z, r: r * 0.95, height: r * 1.1, kind: 'rock' });
       placedRocks++;
     }
+    const rockInst = createInstancedBatch(new THREE.DodecahedronGeometry(1, 0), rockMat, rockMats, {
+      castShadow: true
+    });
+    if (rockInst) {
+      this.envGroup.add(rockInst);
+      this.worldSolidMeshes.push(rockInst);
+    }
 
-    // Forest Ferns & Stealth Brush
+    // Forest Ferns & Stealth Brush (instanced)
+    const bushMats = [];
+    const bushCols = [];
+    const frondMats = [];
     let placedBushes = 0;
     attempts = 0;
     while (placedBushes < bushTarget && attempts < 600) {
@@ -1592,26 +1806,27 @@ export class ForestWorld {
 
       const y = getTerrainHeight(x, z);
       const scale = 0.9 + this.rand() * 0.75;
-      const bGroup = new THREE.Group();
-      bGroup.position.set(x, y, z);
-      const mat = bushMats[Math.floor(this.rand() * bushMats.length)];
+      const col = bushColors[Math.floor(this.rand() * bushColors.length)];
       for (let i = 0; i < 3; i++) {
-        const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 0), mat);
-        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.55 * scale, (this.rand() - 0.5) * 0.9 * scale);
-        blob.scale.y = 0.72;
-        blob.castShadow = true;
-        bGroup.add(blob);
+        dummy.position.set(
+          x + (this.rand() - 0.5) * 0.9 * scale,
+          y + 0.55 * scale,
+          z + (this.rand() - 0.5) * 0.9 * scale
+        );
+        dummy.rotation.set(this.rand() * 0.4, this.rand() * Math.PI * 2, this.rand() * 0.4);
+        dummy.scale.set(0.85 * scale, 0.85 * 0.72 * scale, 0.85 * scale);
+        dummy.updateMatrix();
+        bushMats.push(dummy.matrix.clone());
+        bushCols.push(col);
       }
-      // Woodland fern fronds around base
       for (let f = 0; f < 4; f++) {
-        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.85 * scale, 4), fernMat);
         const fa = (f / 4) * Math.PI * 2 + this.rand() * 0.4;
-        frond.position.set(Math.cos(fa) * 0.75 * scale, 0.25 * scale, Math.sin(fa) * 0.75 * scale);
-        frond.rotation.z = Math.cos(fa) * 0.75;
-        frond.rotation.x = Math.sin(fa) * 0.75;
-        bGroup.add(frond);
+        dummy.position.set(x + Math.cos(fa) * 0.75 * scale, y + 0.25 * scale, z + Math.sin(fa) * 0.75 * scale);
+        dummy.rotation.set(Math.sin(fa) * 0.75, fa, Math.cos(fa) * 0.75);
+        dummy.scale.set(scale, scale, scale);
+        dummy.updateMatrix();
+        frondMats.push(dummy.matrix.clone());
       }
-      this.envGroup.add(bGroup);
       this.stealthBushes.push({ x, z, r: 1.45 * scale });
       placedBushes++;
     }
@@ -1623,22 +1838,55 @@ export class ForestWorld {
     ];
     for (const [bx, bz] of tacticalBushes) {
       const by = getTerrainHeight(bx, bz);
-      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), bushMats[0]);
-      b.position.set(bx, by + 0.65, bz);
-      b.scale.set(1.25, 0.78, 1.25);
-      b.castShadow = true;
-      this.envGroup.add(b);
+      dummy.position.set(bx, by + 0.65, bz);
+      dummy.rotation.set(0, 0.5, 0);
+      dummy.scale.set(1.44, 0.9, 1.44);
+      dummy.updateMatrix();
+      bushMats.push(dummy.matrix.clone());
+      bushCols.push(bushColors[0]);
       this.stealthBushes.push({ x: bx, z: bz, r: 1.8 });
     }
+
+    const bushInst = createInstancedBatch(new THREE.DodecahedronGeometry(1, 0), bushMat, bushMats, {
+      colors: bushCols,
+      castShadow: true
+    });
+    const frondInst = createInstancedBatch(new THREE.ConeGeometry(0.18, 0.85, 4), fernMat, frondMats);
+    if (bushInst) this.envGroup.add(bushInst);
+    if (frondInst) this.envGroup.add(frondInst);
+
+    // Lush woodland grass tufts (single instanced draw call — huge visual depth for negligible cost!)
+    const grassMats = [];
+    const grassCols = [];
+    for (let i = 0; i < 240; i++) {
+      const gx = (this.rand() - 0.5) * 140;
+      const gz = (this.rand() - 0.5) * 140;
+      if (this._isNearTrail(gx, gz, 2.3)) continue;
+      const gy = getTerrainHeight(gx, gz);
+      const gs = 0.65 + this.rand() * 0.7;
+      dummy.position.set(gx, gy + 0.16 * gs, gz);
+      dummy.rotation.set((this.rand() - 0.5) * 0.2, this.rand() * Math.PI * 2, (this.rand() - 0.5) * 0.2);
+      dummy.scale.set(gs, gs, gs);
+      dummy.updateMatrix();
+      grassMats.push(dummy.matrix.clone());
+      grassCols.push(grassColors[Math.floor(this.rand() * grassColors.length)]);
+    }
+    const grassInst = createInstancedBatch(new THREE.ConeGeometry(0.14, 0.42, 3), grassMat, grassMats, {
+      colors: grassCols
+    });
+    if (grassInst) this.envGroup.add(grassInst);
   }
 
   /** Strictly scoped to Skandian Coast ONLY — frosted winter pines & snowdrifts, never green forest flora! */
   _buildWinterPinesAndSnowdrifts(treeTarget = 155, driftTarget = 65) {
     if (this.mapId !== 'skandia') return;
-    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.96, flatShading: true });
-    const pineMats = [flatMat(0x2d4a46), flatMat(0x365852), flatMat(0x243e3b)];
-    const snowCapMat = flatMat(0xe8f1f8);
-    const driftMats = [flatMat(0xd5e3ed), flatMat(0xc3d5e3), flatMat(0x37524c)];
+    const barkMat = new THREE.MeshStandardMaterial({ map: this.textures.bark, roughness: 0.94, flatShading: false });
+    const pineMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
+    const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xe8f1f8, roughness: 0.82, flatShading: false });
+    const driftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, flatShading: false });
+
+    const pineColors = [new THREE.Color(0x2d4a46), new THREE.Color(0x365852), new THREE.Color(0x243e3b)];
+    const driftColors = [new THREE.Color(0xd5e3ed), new THREE.Color(0xc3d5e3), new THREE.Color(0x37524c)];
 
     const isClearZone = (x, z, pad = 0) => {
       if (Math.hypot(x - LANDMARKS.village.x, z - LANDMARKS.village.z) < 16 + pad) return true;
@@ -1648,6 +1896,12 @@ export class ForestWorld {
       if (x - z > 66) return true; // Keep Skandian ocean fjord clear
       return this._isNearTrail(x, z, 4.5 + pad);
     };
+
+    const dummy = new THREE.Object3D();
+    const trunkMats = [];
+    const tierMats = [[], [], []];
+    const tierCols = [[], [], []];
+    const capMats = [[], [], []];
 
     let placedTrees = 0;
     let attempts = 0;
@@ -1659,38 +1913,60 @@ export class ForestWorld {
 
       const y = getTerrainHeight(x, z);
       const scale = 0.8 + this.rand() * 0.95;
-      const g = new THREE.Group();
-      g.position.set(x, y, z);
-
       const trunkH = 3.2 * scale;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.36 * scale, trunkH, 6), barkMat);
-      trunk.position.y = trunkH * 0.5;
-      trunk.castShadow = true;
-      g.add(trunk);
 
-      const foliageMat = pineMats[Math.floor(this.rand() * pineMats.length)];
+      dummy.position.set(x, y + trunkH * 0.5, z);
+      dummy.rotation.set(0, this.rand() * Math.PI * 2, 0);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      trunkMats.push(dummy.matrix.clone());
+
+      const col = pineColors[Math.floor(this.rand() * pineColors.length)];
       for (let t = 0; t < 3; t++) {
-        const coneR = (2.3 - t * 0.52) * scale;
         const coneH = (3.4 - t * 0.45) * scale;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, coneH, 7), foliageMat);
-        cone.position.y = trunkH + t * (1.85 * scale) + 0.6 * scale;
-        cone.rotation.y = this.rand() * Math.PI;
-        cone.castShadow = true;
-        g.add(cone);
+        const coneY = y + trunkH + t * (1.85 * scale) + 0.6 * scale;
+        const rotY = this.rand() * Math.PI * 2;
 
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(coneR * 0.72, coneH * 0.42, 7), snowCapMat);
-        cap.position.y = cone.position.y + coneH * 0.31;
-        cap.rotation.y = cone.rotation.y;
-        g.add(cap);
+        dummy.position.set(x, coneY, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(scale, scale, scale);
+        dummy.updateMatrix();
+        tierMats[t].push(dummy.matrix.clone());
+        tierCols[t].push(col);
+
+        dummy.position.set(x, coneY + coneH * 0.31, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(scale, scale, scale);
+        dummy.updateMatrix();
+        capMats[t].push(dummy.matrix.clone());
       }
 
-      this.envGroup.add(g);
-      this.worldSolidMeshes.push(trunk);
       this.colliders.push({ x, z, r: 0.65 * scale, height: trunkH + 5 * scale, kind: 'tree', canopyR: 2.8 * scale });
       placedTrees++;
     }
 
-    // Snowdrifts & Frosted Spruce Cover
+    const trunkInst = createInstancedBatch(new THREE.CylinderGeometry(0.22, 0.38, 3.2, 8), barkMat, trunkMats, {
+      castShadow: true
+    });
+    if (trunkInst) {
+      this.envGroup.add(trunkInst);
+      this.worldSolidMeshes.push(trunkInst);
+    }
+    for (let t = 0; t < 3; t++) {
+      const coneR = 2.35 - t * 0.52;
+      const coneH = 3.45 - t * 0.45;
+      const pineInst = createInstancedBatch(new THREE.ConeGeometry(coneR, coneH, 7), pineMat, tierMats[t], {
+        colors: tierCols[t],
+        castShadow: true
+      });
+      const capInst = createInstancedBatch(new THREE.ConeGeometry(coneR * 0.72, coneH * 0.42, 7), snowCapMat, capMats[t]);
+      if (pineInst) this.envGroup.add(pineInst);
+      if (capInst) this.envGroup.add(capInst);
+    }
+
+    // Snowdrifts & Frosted Spruce Cover (instanced)
+    const driftMats = [];
+    const driftCols = [];
     let placedDrifts = 0;
     attempts = 0;
     while (placedDrifts < driftTarget && attempts < 600) {
@@ -1703,20 +1979,27 @@ export class ForestWorld {
 
       const y = getTerrainHeight(x, z);
       const scale = 0.9 + this.rand() * 0.75;
-      const bGroup = new THREE.Group();
-      bGroup.position.set(x, y, z);
-      const mat = driftMats[Math.floor(this.rand() * driftMats.length)];
+      const col = driftColors[Math.floor(this.rand() * driftColors.length)];
       for (let i = 0; i < 3; i++) {
-        const blob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 * scale, 0), mat);
-        blob.position.set((this.rand() - 0.5) * 0.9 * scale, 0.48 * scale, (this.rand() - 0.5) * 0.9 * scale);
-        blob.scale.y = 0.62;
-        blob.castShadow = true;
-        bGroup.add(blob);
+        dummy.position.set(
+          x + (this.rand() - 0.5) * 0.9 * scale,
+          y + 0.48 * scale,
+          z + (this.rand() - 0.5) * 0.9 * scale
+        );
+        dummy.rotation.set(this.rand() * 0.3, this.rand() * Math.PI * 2, this.rand() * 0.3);
+        dummy.scale.set(0.85 * scale, 0.85 * 0.62 * scale, 0.85 * scale);
+        dummy.updateMatrix();
+        driftMats.push(dummy.matrix.clone());
+        driftCols.push(col);
       }
-      this.envGroup.add(bGroup);
       this.stealthBushes.push({ x, z, r: 1.45 * scale });
       placedDrifts++;
     }
+    const driftInst = createInstancedBatch(new THREE.DodecahedronGeometry(1, 0), driftMat, driftMats, {
+      colors: driftCols,
+      castShadow: true
+    });
+    if (driftInst) this.envGroup.add(driftInst);
   }
 
   _buildTrackingTrail(spec = MAP_REGISTRY[this.mapId] || MAP_REGISTRY.forest) {
@@ -3453,8 +3736,12 @@ export class ForestWorld {
       } else {
         tr.glowMats[0].emissiveIntensity = this.senseBlend * 1.4 * pulse;
       }
-      tr.moteMat.opacity = this.senseBlend * 0.65 * pulse;
-      tr.mote.position.y = 0.4 + Math.sin(elapsed * 2.5 + tr.phase) * 0.18;
+      const showMote = this.senseBlend > 0.01;
+      tr.mote.visible = showMote;
+      if (showMote) {
+        tr.moteMat.opacity = this.senseBlend * 0.65 * pulse;
+        tr.mote.position.y = 0.4 + Math.sin(elapsed * 2.5 + tr.phase) * 0.18;
+      }
     }
 
     for (const d of this.deerList) {
