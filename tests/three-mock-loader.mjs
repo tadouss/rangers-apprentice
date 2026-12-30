@@ -102,8 +102,14 @@ export class Scene extends Object3D {
 export class Group extends Object3D {}
 export class Mesh extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
 export class InstancedMesh extends Mesh {
+  constructor(g, m, count = 0) {
+    super(g, m);
+    this.count = count;
+    this.instanceMatrix = { needsUpdate: false };
+    this.instanceColor = null;
+  }
   setMatrixAt() {}
-  setColorAt() {}
+  setColorAt() { this.instanceColor = { needsUpdate: false }; }
   computeBoundingSphere() {}
   dispose() {}
 }
