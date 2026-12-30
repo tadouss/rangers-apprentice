@@ -2693,12 +2693,28 @@ body.touch-active #feed-log {
   color: #fce69a;
 }
 
+.shop-overlay {
+  z-index: 120;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
 .shop-card {
+  position: relative;
+  z-index: 121;
   max-width: 980px;
   max-height: 92vh;
   overflow-y: auto;
   text-align: left;
   padding: 22px 26px;
+  pointer-events: auto;
+}
+
+.shop-close-btn {
+  border-color: rgba(242, 207, 102, 0.52);
+  color: #f8e8b8;
+  font-weight: 700;
+  touch-action: manipulation;
 }
 
 .shop-balance-pill {
@@ -2816,16 +2832,33 @@ body.touch-active #feed-log {
   border-radius: 12px;
   background: linear-gradient(165deg, rgba(20, 32, 24, 0.86), rgba(11, 18, 13, 0.9));
   border: 1px solid rgba(184, 206, 174, 0.25);
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
 .shop-item-card:hover {
-  border-color: rgba(236, 202, 106, 0.58);
-  transform: translateY(-1px);
+  border-color: rgba(236, 202, 106, 0.68);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.shop-item-card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.shop-item-card:focus-visible {
+  outline: 2px solid #f5d878;
+  outline-offset: 2px;
 }
 
 .shop-item-card.maxed {
   border-color: rgba(132, 218, 146, 0.45);
+}
+
+.shop-item-card.unaffordable {
+  border-color: rgba(184, 152, 140, 0.28);
 }
 
 .shop-item-head {
@@ -2909,21 +2942,29 @@ body.touch-active #feed-log {
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
+  touch-action: manipulation;
   white-space: nowrap;
   transition: all 0.14s ease;
 }
 
-.shop-buy-btn:hover:not(:disabled) {
+.shop-buy-btn:hover {
   border-color: #ffe58e;
   box-shadow: 0 4px 12px rgba(242, 207, 102, 0.25);
 }
 
+.shop-buy-btn.is-broke,
+.shop-buy-btn.is-maxed,
 .shop-buy-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  background: rgba(24, 32, 26, 0.75);
-  border-color: rgba(182, 196, 178, 0.25);
-  color: rgba(220, 218, 204, 0.65);
+  opacity: 0.62;
+  background: rgba(24, 32, 26, 0.78);
+  border-color: rgba(196, 168, 148, 0.34);
+  color: rgba(232, 214, 198, 0.8);
+}
+
+.shop-buy-btn.is-broke:hover {
+  border-color: rgba(240, 118, 102, 0.65);
+  color: #ffc2b8;
+  box-shadow: none;
 }
 
 @media (max-width: 900px) {

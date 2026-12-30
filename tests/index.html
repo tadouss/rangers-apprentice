@@ -55,8 +55,10 @@
         }
 
         const worldSource = await (await fetch('../src/world.js', { cache: 'no-store' })).text();
+        const indexHtmlSource = await (await fetch('../index.html', { cache: 'no-store' })).text();
+        const mainSource = await (await fetch('../src/main.js', { cache: 'no-store' })).text();
         const { runAllTests } = await import('./tests.mjs');
-        const summary = await runAllTests({ worldSource });
+        const summary = await runAllTests({ worldSource, indexHtmlSource, mainSource });
         summary.modulesChecked = moduleFiles.length;
 
         const lines = [

@@ -21,7 +21,7 @@ import {
   formatPlayersDisplay
 } from './certificate.js';
 import { BadgeManager, BADGE_CATALOG } from './badges.js';
-import { ShopManager, SHOP_ITEMS, DAILY_STIPEND_AMOUNT } from './shop.js';
+import { ShopManager, bindShopUI } from './shop.js';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
@@ -294,7 +294,6 @@ let gameState = 'MAIN_MENU';
 let controlsReturnState = 'MAIN_MENU';
 let mapReturnState = 'MAIN_MENU';
 let badgesReturnState = 'MAIN_MENU';
-let shopReturnState = 'MAIN_MENU';
 let selectedMapId = 'forest';
 let overrideMissionMap = false;
 let listeningAction = null;
@@ -573,107 +572,49 @@ function hideAllOverlays() {
 }
 
 function updateShopBalanceUI() {
-  const coins = shop.getBalance();
-  if (mainCoinPill) mainCoinPill.textContent = `🪙 ${coins} Marks`;
-  if (hudCoinBadge) hudCoinBadge.textContent = `🪙 ${coins} Marks`;
-  if (shopBalancePill) shopBalancePill.textContent = `🪙 ${coins} Ranger Marks`;
-  if (campaignShopBtn) campaignShopBtn.textContent = `Shop (🪙 ${coins})`;
+  if (shopUI) {
+    shopUI.updateBalanceDisplays();
+  }
 }
 
-function setShopStatus(msg, isError = false) {
-  if (!shopStatusEl) return;
-  if (!msg) {
-    shopStatusEl.classList.add('hidden');
-    shopStatusEl.textContent = '';
-    shopStatusEl.classList.remove('error');
-    return;
-  }
-  shopStatusEl.textContent = msg;
-  shopStatusEl.classList.remove('hidden');
-  shopStatusEl.classList.toggle('error', Boolean(isError));
-}
-
-function renderShopScreen() {
-  updateShopBalanceUI();
-  const coins = shop.getBalance();
-  const inv = shop.getInventory();
-
-  if (shopStipendBtn) {
-    const canClaim = shop.canClaimDailyStipend();
-    shopStipendBtn.disabled = !canClaim;
-    shopStipendBtn.textContent = canClaim
-      ? `Claim Daily Stipend (+${DAILY_STIPEND_AMOUNT} Marks)`
-      : '✓ Daily Stipend Claimed Today';
-  }
-
-  if (shopLoadoutSummary) {
-    const chips = [
-      { label: `Quiver Lv.${inv.quiverLevel}/3 (+${inv.quiverLevel * 10} perm)`, active: inv.quiverLevel > 0 },
-      { label: `Arrows Reserve: +${inv.bonusArrows}`, active: inv.bonusArrows > 0 },
-      { label: `Knives Reserve: +${inv.bonusKnives}`, active: inv.bonusKnives > 0 },
-      { label: `Healing Draughts: ${inv.healingDraughts}`, active: inv.healingDraughts > 0 },
-      { label: `Stamina Tonics: ${inv.staminaTonics}`, active: inv.staminaTonics > 0 }
-    ];
-    shopLoadoutSummary.innerHTML =
-      '<strong>Carried into Missions:</strong> ' +
-      chips.map((c) => `<span class="shop-loadout-chip${c.active ? ' active' : ''}">${c.label}</span>`).join('');
-  }
-
-  if (!shopGridEl) return;
-  shopGridEl.innerHTML = '';
-
-  for (const item of SHOP_ITEMS) {
-    const price = shop.getItemPrice(item);
-    const atCap = shop.isItemAtCap(item);
-    const canAfford = coins >= price;
-    const ownedLabel = shop.getItemOwnedLabel(item);
-
-    const card = document.createElement('div');
-    card.className = `shop-item-card${atCap ? ' maxed' : ''}`;
-    card.dataset.itemId = item.id;
-
-    const btnLabel = atCap ? 'Maxed' : canAfford ? `Buy · 🪙 ${price}` : `Need 🪙 ${price}`;
-    card.innerHTML = `
-      <div class="shop-item-head">
-        <div class="shop-item-icon">${item.icon}</div>
-        <div class="shop-item-titles">
-          <span class="shop-item-cat">${item.category}</span>
-          <span class="shop-item-name">${item.title}</span>
-          <span class="shop-item-sub">${item.subtitle}</span>
-        </div>
-      </div>
-      <p class="shop-item-desc">${item.description}</p>
-      <div class="shop-item-foot">
-        <span class="shop-owned-tag">${ownedLabel}</span>
-        <button type="button" class="shop-buy-btn"${atCap || !canAfford ? ' disabled' : ''}>${btnLabel}</button>
-      </div>
-    `;
-
-    const buyBtn = card.querySelector('.shop-buy-btn');
-    if (buyBtn) {
-      buyBtn.addEventListener('click', () => {
-        sound.init();
-        const res = shop.purchaseItem(item.id);
-        if (res.ok) {
-          sound.playPickup();
-          setShopStatus(res.message, false);
-        } else {
-          setShopStatus(res.message, true);
-        }
-        renderShopScreen();
-      });
+const shopUI = bindShopUI({
+  shop,
+  elements: {
+    shopScreen,
+    openTriggers: [
+      { el: btnMainShop, returnTo: 'MAIN_MENU' },
+      { el: mainCoinPill, returnTo: 'MAIN_MENU' },
+      { el: campaignShopBtn, returnTo: 'CAMPAIGN_MAP' },
+      { el: endShopBtn, returnTo: 'ENDED' }
+    ],
+    closeButton: shopBackBtn,
+    stipendButton: shopStipendBtn,
+    mainCoinPill,
+    hudCoinBadge,
+    shopBalancePill,
+    campaignShopBtn,
+    loadoutSummary: shopLoadoutSummary,
+    statusEl: shopStatusEl,
+    gridEl: shopGridEl
+  },
+  onAudioInit: () => sound.init(),
+  onPurchaseSuccess: () => sound.playPickup(),
+  onBeforeOpen: () => {
+    document.exitPointerLock?.();
+    hud.classList.add('hidden');
+    hideAllOverlays();
+  },
+  onReturn: (returnTo) => {
+    if (returnTo === 'CAMPAIGN_MAP') {
+      openCampaignMenu();
+    } else if (returnTo === 'ENDED') {
+      hideAllOverlays();
+      endScreen.classList.remove('hidden');
+    } else {
+      showMainMenu();
     }
-    shopGridEl.appendChild(card);
   }
-}
-
-function openShopScreen(returnTo = 'MAIN_MENU') {
-  shopReturnState = returnTo;
-  setShopStatus('');
-  hideAllOverlays();
-  if (shopScreen) shopScreen.classList.remove('hidden');
-  renderShopScreen();
-}
+});
 
 function updateBadgeCountLabels() {
   const count = badges.getUnlockedCount();
@@ -2250,60 +2191,6 @@ if (btnMainBadges) {
   btnMainBadges.addEventListener('click', () => openBadgesGallery('MAIN_MENU'));
 }
 
-if (btnMainShop) {
-  btnMainShop.addEventListener('click', () => {
-    sound.init();
-    openShopScreen('MAIN_MENU');
-  });
-}
-
-if (mainCoinPill) {
-  mainCoinPill.addEventListener('click', () => {
-    sound.init();
-    openShopScreen('MAIN_MENU');
-  });
-}
-
-if (campaignShopBtn) {
-  campaignShopBtn.addEventListener('click', () => {
-    sound.init();
-    openShopScreen('CAMPAIGN_MAP');
-  });
-}
-
-if (endShopBtn) {
-  endShopBtn.addEventListener('click', () => {
-    sound.init();
-    openShopScreen('ENDED');
-  });
-}
-
-if (shopBackBtn) {
-  shopBackBtn.addEventListener('click', () => {
-    if (shopReturnState === 'CAMPAIGN_MAP') openCampaignMenu();
-    else if (shopReturnState === 'ENDED') {
-      hideAllOverlays();
-      endScreen.classList.remove('hidden');
-    } else {
-      showMainMenu();
-    }
-  });
-}
-
-if (shopStipendBtn) {
-  shopStipendBtn.addEventListener('click', () => {
-    sound.init();
-    const res = shop.claimDailyStipend();
-    if (res.ok) {
-      sound.playPickup();
-      setShopStatus(res.message, false);
-    } else {
-      setShopStatus(res.message, true);
-    }
-    renderShopScreen();
-  });
-}
-
 if (campaignBadgesBtn) {
   campaignBadgesBtn.addEventListener('click', () => openBadgesGallery('CAMPAIGN_MAP'));
 }
@@ -2812,6 +2699,10 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (code === 'Escape' || code === 'KeyP') {
+    if (shopUI && shopUI.isOpen()) {
+      if (code === 'Escape') shopUI.close();
+      return;
+    }
     if (!controlsScreen.classList.contains('hidden')) {
       closeControlsScreen();
       return;

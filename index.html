@@ -698,16 +698,16 @@
     </div>
 
     <!-- 8. Ranger Quartermaster Shop Overlay -->
-    <div id="shop-screen" class="screen-overlay hidden">
+    <div id="shop-screen" class="screen-overlay shop-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shop-modal-title" aria-hidden="true">
       <div class="overlay-card shop-card">
         <div class="campaign-top">
           <div>
             <p class="subtitle">RANGER QUARTERMASTER · SUPPLIES CARRY INTO MISSIONS</p>
-            <h1>Ranger Shop</h1>
+            <h1 id="shop-modal-title">Ranger Shop</h1>
           </div>
           <div class="top-right-btns">
             <span id="shop-balance-pill" class="oakleaf-counter shop-balance-pill">🪙 50 Ranger Marks</span>
-            <button id="shop-back-btn" class="ghost-btn" type="button">← Back</button>
+            <button id="shop-back-btn" class="ghost-btn shop-close-btn" type="button" aria-label="Close Ranger Shop">✕ Close</button>
           </div>
         </div>
 

@@ -26,7 +26,9 @@ import {
   SHOP_ITEMS,
   SHOP_STORAGE_KEY,
   DEFAULT_STARTING_COINS,
-  DAILY_STIPEND_AMOUNT
+  DAILY_STIPEND_AMOUNT,
+  PURCHASE_COOLDOWN_MS,
+  bindShopUI
 } from '../src/shop.js';
 
 function assert(cond, msg) {
@@ -67,7 +69,7 @@ function extractMethodBody(sourceText, methodName) {
   return null;
 }
 
-export async function runAllTests({ worldSource = '' } = {}) {
+export async function runAllTests({ worldSource = '', indexHtmlSource = '', mainSource = '' } = {}) {
   const cases = [];
   const test = (name, fn) => cases.push({ name, fn });
 
@@ -764,6 +766,167 @@ export async function runAllTests({ worldSource = '' } = {}) {
       healingDraughts: 0,
       staminaTonics: 0
     }, 'Victory consumes used reserves while preserving permanent quiver upgrade');
+  });
+
+  test('Ranger Shop DOM binding opens/closes modal, buys via clickable cards, blocks double-click spam, and shows broke error', () => {
+    // Verify real index.html & main.js contain required Shop modal DOM IDs & bindShopUI wiring
+    if (indexHtmlSource) {
+      for (const reqId of ['btn-main-shop', 'main-coin-pill', 'shop-screen', 'shop-back-btn', 'shop-balance-pill', 'shop-grid', 'shop-status', 'shop-stipend-btn']) {
+        assert(indexHtmlSource.includes(`id="${reqId}"`), `index.html missing Shop element #${reqId}`);
+      }
+    }
+    if (mainSource) {
+      assert(mainSource.includes('bindShopUI('), 'src/main.js must wire Ranger Shop through bindShopUI()');
+      assert(mainSource.includes('applyMissionLoadout('), 'src/main.js must apply Shop loadout when launching/respawning missions');
+    }
+
+    // Build a lightweight DOM harness (runs identically in Node 22 CI and headless browser)
+    const makeEl = (tag = 'div', initialClasses = []) => {
+      const classes = new Set(initialClasses);
+      const listeners = new Map();
+      const attrs = new Map();
+      const el = {
+        tagName: tag.toUpperCase(),
+        children: [],
+        dataset: {},
+        textContent: '',
+        _innerHTML: '',
+        disabled: false,
+        classList: {
+          add: (...cs) => cs.forEach((c) => classes.add(c)),
+          remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+          contains: (c) => classes.has(c),
+          toggle: (c, force) => {
+            if (force === undefined) {
+              if (classes.has(c)) classes.delete(c);
+              else classes.add(c);
+            } else if (force) classes.add(c);
+            else classes.delete(c);
+          }
+        },
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        getAttribute: (k) => attrs.get(k) || null,
+        appendChild: (child) => {
+          el.children.push(child);
+          return child;
+        },
+        addEventListener: (type, fn) => {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        },
+        dispatch: (type, ev = {}) => {
+          const eventObj = { target: el, preventDefault() {}, stopPropagation() {}, ...ev };
+          for (const fn of listeners.get(type) || []) fn(eventObj);
+        },
+        get className() {
+          return Array.from(classes).join(' ');
+        },
+        set className(val) {
+          classes.clear();
+          String(val || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+        },
+        get innerHTML() {
+          return el._innerHTML;
+        },
+        set innerHTML(val) {
+          el._innerHTML = String(val);
+          if (val === '') el.children = [];
+        }
+      };
+      return el;
+    };
+
+    const fakeDoc = { createElement: (tag) => makeEl(tag) };
+    const fakeWin = makeEl('window');
+    const shopScreen = makeEl('div', ['screen-overlay', 'shop-overlay', 'hidden']);
+    const btnMainShop = makeEl('button');
+    const closeBtn = makeEl('button');
+    const stipendBtn = makeEl('button');
+    const mainCoinPill = makeEl('button');
+    const hudCoinBadge = makeEl('span');
+    const shopBalancePill = makeEl('span');
+    const loadoutSummary = makeEl('div');
+    const statusEl = makeEl('div', ['shop-status', 'hidden']);
+    const gridEl = makeEl('div');
+
+    const storage = makeMemoryStorage();
+    const shop = new ShopManager(storage);
+    let fakeNow = 1000;
+    let returnedTo = null;
+
+    const ui = bindShopUI({
+      shop,
+      elements: {
+        shopScreen,
+        openTriggers: [{ el: btnMainShop, returnTo: 'MAIN_MENU' }],
+        closeButton: closeBtn,
+        stipendButton: stipendBtn,
+        mainCoinPill,
+        hudCoinBadge,
+        shopBalancePill,
+        loadoutSummary,
+        statusEl,
+        gridEl
+      },
+      onReturn: (state) => {
+        returnedTo = state;
+      },
+      doc: fakeDoc,
+      win: fakeWin,
+      nowFn: () => fakeNow
+    });
+
+    // 1. Clicking Main Menu Shop button opens modal & renders clickable item cards
+    assertEqual(ui.isOpen(), false, 'Shop starts hidden');
+    btnMainShop.dispatch('click');
+    assertEqual(ui.isOpen(), true, 'Clicking Main Menu Shop button opens #shop-screen');
+    assertEqual(shopScreen.classList.contains('hidden'), false, '#shop-screen removes hidden class');
+    assertEqual(gridEl.children.length, SHOP_ITEMS.length, 'Shop renders all item cards');
+
+    // 2. Clicking Arrow Bundle card buys it, deducts Marks in localStorage, and updates displayed balances immediately
+    const arrowCard = gridEl.children.find((c) => c.dataset.itemId === 'arrows_15');
+    assert(arrowCard, 'Arrow bundle card rendered');
+    arrowCard.dispatch('click');
+    assertEqual(shop.getBalance(), 20, 'Buying 30-Mark Arrow Bundle deducts from 50 -> 20');
+    assert(shopBalancePill.textContent.includes('20'), 'Shop balance pill updates immediately');
+    assert(mainCoinPill.textContent.includes('20'), 'Main Menu coin pill updates immediately');
+    assert(hudCoinBadge.textContent.includes('20'), 'HUD coin badge updates immediately');
+    assertEqual(statusEl.classList.contains('hidden'), false, 'Purchase shows status feedback');
+    assertEqual(statusEl.classList.contains('error'), false, 'Successful purchase status is non-error');
+
+    // 3. Rapid double-click spam (< cooldown) on the same item card is blocked without double deduction
+    shop.addCoins(100); // 120 Marks
+    ui.render();
+    const arrowCard2 = gridEl.children.find((c) => c.dataset.itemId === 'arrows_15');
+    fakeNow += 50; // Within PURCHASE_COOLDOWN_MS
+    arrowCard2.dispatch('click');
+    assertEqual(shop.getBalance(), 120, 'Double-click spam within cooldown must not deduct coins');
+
+    // After cooldown expires, buying works again
+    fakeNow += PURCHASE_COOLDOWN_MS + 50;
+    const arrowCard3 = gridEl.children.find((c) => c.dataset.itemId === 'arrows_15');
+    arrowCard3.dispatch('click');
+    assertEqual(shop.getBalance(), 90, 'Purchase succeeds once cooldown elapses');
+
+    // 4. Clicking an unaffordable item card when broke shows clear error feedback without deducting coins
+    shop.coins = 10;
+    ui.render();
+    fakeNow += PURCHASE_COOLDOWN_MS + 50;
+    const quiverCard = gridEl.children.find((c) => c.dataset.itemId === 'quiver_upgrade');
+    quiverCard.dispatch('click');
+    assertEqual(shop.getBalance(), 10, 'Failed broke purchase must not deduct coins');
+    assertEqual(statusEl.classList.contains('error'), true, 'Broke purchase displays error feedback');
+    assert(statusEl.textContent.includes('Not enough Ranger Marks'), 'Error message explains insufficient funds');
+
+    // 5. Close button & Escape key both close the Shop modal cleanly
+    closeBtn.dispatch('click');
+    assertEqual(ui.isOpen(), false, 'Close button hides #shop-screen');
+    assertEqual(returnedTo, 'MAIN_MENU', 'Close returns cleanly to MAIN_MENU');
+
+    btnMainShop.dispatch('click');
+    assertEqual(ui.isOpen(), true, 'Shop re-opens cleanly');
+    fakeWin.dispatch('keydown', { code: 'Escape' });
+    assertEqual(ui.isOpen(), false, 'Escape key closes #shop-screen');
   });
 
   const results = [];

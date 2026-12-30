@@ -8,6 +8,7 @@ export const SHOP_STORAGE_KEY = 'rangers_apprentice_shop_v1';
 
 export const DEFAULT_STARTING_COINS = 50;
 export const DAILY_STIPEND_AMOUNT = 60;
+export const PURCHASE_COOLDOWN_MS = 280;
 
 export const SHOP_CAPS = {
   bonusArrows: 60,
@@ -127,6 +128,7 @@ export class ShopManager {
     this.claimedFinale = false;
     this.claimedMissionIds = new Set();
     this.lastStipendDate = '';
+    this._lastPurchaseByItem = Object.create(null);
     this._load();
   }
 
@@ -256,7 +258,19 @@ export class ShopManager {
     };
   }
 
-  purchaseItem(itemId) {
+  purchaseItem(itemId, options = {}) {
+    const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+    const cooldownMs = Number.isFinite(options.cooldownMs) ? options.cooldownMs : PURCHASE_COOLDOWN_MS;
+    const prevAt = this._lastPurchaseByItem[itemId];
+    if (cooldownMs > 0 && Number.isFinite(prevAt) && nowMs - prevAt < cooldownMs) {
+      return {
+        ok: false,
+        reason: 'cooldown',
+        balance: this.coins,
+        message: 'Purchase already processed — wait a moment before buying again.'
+      };
+    }
+
     const item = SHOP_ITEMS.find((x) => x.id === itemId);
     if (!item) {
       return { ok: false, reason: 'unknown_item', balance: this.coins, message: 'Unknown shop item.' };
@@ -295,6 +309,7 @@ export class ShopManager {
       };
     }
 
+    this._lastPurchaseByItem[itemId] = nowMs;
     this.coins -= price;
     this.inventory[key] = next;
     this._save();
@@ -440,4 +455,233 @@ export class ShopManager {
     }
     return this.getInventory();
   }
+}
+
+/**
+ * Wires interactive Ranger Shop modal DOM controls (open, close, Escape, backdrop click,
+ * clickable item cards, anti-double-click guard, live balance updates, and daily stipend).
+ * Works in both the browser and headless DOM unit tests.
+ */
+export function bindShopUI({
+  shop,
+  elements = {},
+  onBeforeOpen = null,
+  onReturn = null,
+  onAudioInit = null,
+  onPurchaseSuccess = null,
+  onPurchaseError = null,
+  doc = typeof document !== 'undefined' ? document : null,
+  win = typeof window !== 'undefined' ? window : null,
+  nowFn = () => Date.now()
+} = {}) {
+  const {
+    shopScreen = null,
+    openTriggers = [], // [{ el, returnTo }]
+    closeButton = null,
+    stipendButton = null,
+    mainCoinPill = null,
+    hudCoinBadge = null,
+    shopBalancePill = null,
+    campaignShopBtn = null,
+    loadoutSummary = null,
+    statusEl = null,
+    gridEl = null
+  } = elements;
+
+  let returnState = 'MAIN_MENU';
+  let statusFlashTimer = null;
+
+  const isOpen = () => Boolean(shopScreen && !shopScreen.classList.contains('hidden'));
+
+  const updateBalanceDisplays = () => {
+    const coins = shop.getBalance();
+    if (mainCoinPill) mainCoinPill.textContent = `🪙 ${coins} Marks`;
+    if (hudCoinBadge) hudCoinBadge.textContent = `🪙 ${coins} Marks`;
+    if (shopBalancePill) shopBalancePill.textContent = `🪙 ${coins} Ranger Marks`;
+    if (campaignShopBtn) campaignShopBtn.textContent = `Shop (🪙 ${coins})`;
+  };
+
+  const setStatus = (msg, isError = false) => {
+    if (!statusEl) return;
+    if (statusFlashTimer !== null) {
+      clearTimeout(statusFlashTimer);
+      statusFlashTimer = null;
+    }
+    if (!msg) {
+      statusEl.classList.add('hidden');
+      statusEl.textContent = '';
+      statusEl.classList.remove('error');
+      return;
+    }
+    statusEl.textContent = msg;
+    statusEl.classList.remove('hidden');
+    statusEl.classList.toggle('error', Boolean(isError));
+  };
+
+  const handlePurchase = (itemId) => {
+    if (onAudioInit) onAudioInit();
+    const res = shop.purchaseItem(itemId, { nowMs: nowFn() });
+    if (res.reason === 'cooldown') {
+      return res; // Silently block double-click / rapid-tap spam
+    }
+    if (res.ok) {
+      setStatus(res.message, false);
+      if (onPurchaseSuccess) onPurchaseSuccess(res);
+    } else {
+      setStatus(res.message, true);
+      if (onPurchaseError) onPurchaseError(res);
+    }
+    render();
+    return res;
+  };
+
+  const render = () => {
+    updateBalanceDisplays();
+    const coins = shop.getBalance();
+    const inv = shop.getInventory();
+
+    if (stipendButton) {
+      const canClaim = shop.canClaimDailyStipend();
+      stipendButton.disabled = !canClaim;
+      stipendButton.textContent = canClaim
+        ? `Claim Daily Stipend (+${DAILY_STIPEND_AMOUNT} Marks)`
+        : '✓ Daily Stipend Claimed Today';
+    }
+
+    if (loadoutSummary) {
+      const chips = [
+        { label: `Quiver Lv.${inv.quiverLevel}/3 (+${inv.quiverLevel * 10} perm)`, active: inv.quiverLevel > 0 },
+        { label: `Arrows Reserve: +${inv.bonusArrows}`, active: inv.bonusArrows > 0 },
+        { label: `Knives Reserve: +${inv.bonusKnives}`, active: inv.bonusKnives > 0 },
+        { label: `Healing Draughts: ${inv.healingDraughts}`, active: inv.healingDraughts > 0 },
+        { label: `Stamina Tonics: ${inv.staminaTonics}`, active: inv.staminaTonics > 0 }
+      ];
+      loadoutSummary.innerHTML =
+        '<strong>Carried into Missions:</strong> ' +
+        chips.map((c) => `<span class="shop-loadout-chip${c.active ? ' active' : ''}">${c.label}</span>`).join('');
+    }
+
+    if (!gridEl || !doc) return;
+    gridEl.innerHTML = '';
+
+    for (const item of SHOP_ITEMS) {
+      const price = shop.getItemPrice(item);
+      const atCap = shop.isItemAtCap(item);
+      const canAfford = coins >= price;
+      const ownedLabel = shop.getItemOwnedLabel(item);
+
+      const card = doc.createElement('div');
+      card.className = `shop-item-card${atCap ? ' maxed' : ''}${!atCap && !canAfford ? ' unaffordable' : ''}`;
+      card.dataset.itemId = item.id;
+      card.setAttribute('role', 'button');
+      card.setAttribute('tabindex', '0');
+      card.setAttribute('aria-label', `${item.title} — ${price} Ranger Marks`);
+
+      const btnLabel = atCap ? 'Maxed' : canAfford ? `Buy · 🪙 ${price}` : `Need 🪙 ${price}`;
+      const btnClass = `shop-buy-btn${atCap ? ' is-maxed' : !canAfford ? ' is-broke' : ''}`;
+      card.innerHTML = `
+        <div class="shop-item-head">
+          <div class="shop-item-icon">${item.icon}</div>
+          <div class="shop-item-titles">
+            <span class="shop-item-cat">${item.category}</span>
+            <span class="shop-item-name">${item.title}</span>
+            <span class="shop-item-sub">${item.subtitle}</span>
+          </div>
+        </div>
+        <p class="shop-item-desc">${item.description}</p>
+        <div class="shop-item-foot">
+          <span class="shop-owned-tag">${ownedLabel}</span>
+          <button type="button" class="${btnClass}" data-buy-item="${item.id}">${btnLabel}</button>
+        </div>
+      `;
+
+      // Clicking anywhere on the card (including the Buy button) purchases or shows clear error feedback!
+      card.addEventListener('click', (e) => {
+        e.stopPropagation?.();
+        handlePurchase(item.id);
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault?.();
+          handlePurchase(item.id);
+        }
+      });
+
+      gridEl.appendChild(card);
+    }
+  };
+
+  const open = (returnTo = 'MAIN_MENU') => {
+    returnState = returnTo || 'MAIN_MENU';
+    setStatus('');
+    if (onBeforeOpen) onBeforeOpen(returnState);
+    if (shopScreen) {
+      shopScreen.classList.remove('hidden');
+      shopScreen.setAttribute('aria-hidden', 'false');
+    }
+    render();
+  };
+
+  const close = () => {
+    if (!isOpen()) return;
+    if (shopScreen) {
+      shopScreen.classList.add('hidden');
+      shopScreen.setAttribute('aria-hidden', 'true');
+    }
+    if (onReturn) onReturn(returnState);
+  };
+
+  for (const trig of openTriggers) {
+    if (!trig || !trig.el) continue;
+    trig.el.addEventListener('click', (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      if (onAudioInit) onAudioInit();
+      open(trig.returnTo || 'MAIN_MENU');
+    });
+  }
+
+  if (closeButton) {
+    closeButton.addEventListener('click', (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+      close();
+    });
+  }
+
+  if (shopScreen) {
+    shopScreen.addEventListener('click', (e) => {
+      if (e.target === shopScreen) {
+        close();
+      }
+    });
+  }
+
+  if (stipendButton) {
+    stipendButton.addEventListener('click', (e) => {
+      e.stopPropagation?.();
+      if (onAudioInit) onAudioInit();
+      const res = shop.claimDailyStipend();
+      if (res.ok) {
+        setStatus(res.message, false);
+        if (onPurchaseSuccess) onPurchaseSuccess(res);
+      } else {
+        setStatus(res.message, true);
+        if (onPurchaseError) onPurchaseError(res);
+      }
+      render();
+    });
+  }
+
+  if (win) {
+    win.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape' && isOpen()) {
+        e.preventDefault?.();
+        close();
+      }
+    });
+  }
+
+  updateBalanceDisplays();
+  return { open, close, render, isOpen, handlePurchase, updateBalanceDisplays, setStatus };
 }

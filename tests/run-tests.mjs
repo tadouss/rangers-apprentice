@@ -49,7 +49,9 @@ register(pathToFileURL(join(__dirname, 'three-mock-loader.mjs')).href);
 
 const { runAllTests } = await import(pathToFileURL(join(__dirname, 'tests.mjs')).href);
 const worldSource = readFileSync(join(repoRoot, 'src', 'world.js'), 'utf8');
-const summary = await runAllTests({ worldSource });
+const indexHtmlSource = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+const mainSource = readFileSync(join(repoRoot, 'src', 'main.js'), 'utf8');
+const summary = await runAllTests({ worldSource, indexHtmlSource, mainSource });
 
 for (const r of summary.results) {
   if (r.passed) {
