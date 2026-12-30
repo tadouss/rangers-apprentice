@@ -28,7 +28,23 @@ for (const file of filesToCheck) {
 }
 console.log(`PASS syntax check (${filesToCheck.length}/${filesToCheck.length} files)\n`);
 
-// 2. Register lightweight 'three' stub loader and run unit/static tests
+// 2. Register lightweight 'three' stub loader and minimal DOM canvas shim for headless Node unit tests
+if (typeof globalThis.document === 'undefined') {
+  const noopCtx = new Proxy(
+    {},
+    {
+      get(_t, prop) {
+        if (prop === 'measureText') return () => ({ width: 10 });
+        return () => {};
+      }
+    }
+  );
+  globalThis.document = {
+    createElement() {
+      return { width: 96, height: 64, getContext: () => noopCtx };
+    }
+  };
+}
 register(pathToFileURL(join(__dirname, 'three-mock-loader.mjs')).href);
 
 const { runAllTests } = await import(pathToFileURL(join(__dirname, 'tests.mjs')).href);

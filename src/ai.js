@@ -20,6 +20,15 @@ export class BanditManager {
     this.cloakBlend = 0; // 0..1 smooth environmental cloak camouflage
     this.smoothedExposure = 0.22; // 0..1 baseline environmental visibility
     this.alertsTriggered = 0;
+    this.spawnGraceTimer = 0;
+  }
+
+  setSpawnGrace(seconds = 3.5) {
+    this.spawnGraceTimer = Math.max(0, Number(seconds) || 0);
+  }
+
+  isInSpawnGrace() {
+    return this.spawnGraceTimer > 0;
   }
 
   clearAll() {
@@ -34,10 +43,13 @@ export class BanditManager {
     this.bandits = [];
     this.enemyArrows = [];
     this.alertsTriggered = 0;
+    this.spawnGraceTimer = 0;
   }
 
   spawnSquad(specs) {
+    const prevGrace = this.spawnGraceTimer;
     this.clearAll();
+    this.spawnGraceTimer = prevGrace;
     const safeSpecs = Array.isArray(specs) ? specs.slice(0, MAX_ACTIVE_BANDITS) : [];
 
     for (const s of safeSpecs) {
@@ -48,15 +60,26 @@ export class BanditManager {
         isBoss: Boolean(s.isBoss),
         isMounted: Boolean(s.isMounted)
       });
-      const safeXZ =
-        s.fixedY !== undefined
-          ? { x: s.x, z: s.z }
-          : this.world.findSafeSpawn(s.x, s.z, s.isMounted ? 0.9 : 0.65);
-      const baseY = s.fixedY !== undefined ? s.fixedY : getTerrainHeight(safeXZ.x, safeXZ.z);
+      const spawnRad = s.isMounted ? 0.9 : 0.65;
+      const safeXZ = this.world.findSafeSpawn(s.x, s.z, spawnRad);
+      const groundY = getTerrainHeight(safeXZ.x, safeXZ.z);
+      const clampedFixedY =
+        s.fixedY !== undefined && Number.isFinite(s.fixedY)
+          ? Math.max(groundY, Math.min(groundY + 1.5, s.fixedY))
+          : undefined;
+      const baseY = clampedFixedY !== undefined ? clampedFixedY : groundY;
       const pos = new THREE.Vector3(safeXZ.x, baseY, safeXZ.z);
       model.root.position.copy(pos);
       model.root.rotation.y = s.yaw || 0;
       this.scene.add(model.root);
+
+      const groundedPatrol =
+        Array.isArray(s.patrol) && s.patrol.length > 0
+          ? s.patrol.map((wp) => {
+              const swp = this.world.findSafeSpawn(wp.x, wp.z, spawnRad);
+              return new THREE.Vector3(swp.x, getTerrainHeight(swp.x, swp.z), swp.z);
+            })
+          : null;
 
       const hp = s.hp || (s.isBoss ? 320 : s.isFlanker ? 55 : s.isMounted ? 65 : 80);
 
@@ -69,7 +92,9 @@ export class BanditManager {
         isFlanker: Boolean(s.isFlanker),
         isBoss: Boolean(s.isBoss),
         isMounted: Boolean(s.isMounted),
-        fixedY: s.fixedY,
+        alwaysAggro: Boolean(s.alwaysAggro),
+        maxSpeed: Number.isFinite(s.maxSpeed) ? s.maxSpeed : null,
+        fixedY: clampedFixedY,
         model,
         pos,
         homePos: pos.clone(),
@@ -80,7 +105,7 @@ export class BanditManager {
         alive: true,
         state: s.startAlert ? 'ALERT' : 'IDLE',
         awareness: s.startAlert ? 1 : 0,
-        patrol: s.patrol || null,
+        patrol: groundedPatrol,
         patrolIndex: 0,
         waitTimer: 0,
         investigatePos: null,
@@ -88,6 +113,8 @@ export class BanditManager {
         attackCooldown: s.startAlert ? 1.6 : 0,
         beaconLightTimer: 0,
         hornTimer: 0,
+        hornWarned: false,
+        hornGraceSeconds: Number.isFinite(s.hornGraceSeconds) ? s.hornGraceSeconds : 5.5,
         hornBlown: false,
         fenceTarget: s.fenceTarget || null,
         stuckTime: 0,
@@ -119,6 +146,7 @@ export class BanditManager {
         b.alive &&
         (b.hp <= 0 ||
           !Number.isFinite(b.pos.x) ||
+          !Number.isFinite(b.pos.y) ||
           !Number.isFinite(b.pos.z) ||
           b.pos.y < -15 ||
           Math.hypot(b.pos.x, b.pos.z) > 85)
@@ -224,12 +252,20 @@ export class BanditManager {
 
     bandit.hp -= amount;
     if (bandit.hp <= 0) {
+      bandit.hp = 0;
       bandit.alive = false;
       bandit.state = 'DEAD';
       bandit.awareness = 0;
+      bandit.hornTimer = 0;
       bandit.model.setStatusIcon(null);
       if (bandit.model.lanternLight) bandit.model.lanternLight.intensity = 0;
+      if (bandit.pulseBeacon) bandit.pulseBeacon.visible = false;
       return { killed: true };
+    }
+
+    // Hitting a horn scout interrupts any horn blow wind-up cleanly
+    if (bandit.tag === 'horn_scout') {
+      bandit.hornTimer = 0;
     }
 
     // Survived hit -> immediately Alerted (red eye), draws weapon & calls nearby patrol/camp allies!
@@ -239,7 +275,7 @@ export class BanditManager {
       this.alertsTriggered++;
       this.sound.playAlert('spotted');
       this.onFeed(`${bandit.name} is ALERTED and calling patrol members!`, 'warn');
-      this._callNearbyPatrols(bandit, 24);
+      this._callNearbyPatrols(bandit, bandit.tag === 'horn_scout' ? 11 : 24);
     }
     if (hitOrigin) {
       const dx = hitOrigin.x - bandit.pos.x;
@@ -280,7 +316,27 @@ export class BanditManager {
     this.raycaster.set(start, dir);
     this.raycaster.far = dist - 0.35;
     const hits = this.raycaster.intersectObjects(this.world.worldSolidMeshes, false);
-    return hits.length === 0;
+    if (hits.length > 0) return false;
+
+    // Widened foliage / brush / snowdrift / alcove cover occlusion check
+    const horizDist = Math.hypot(toPos.x - fromPos.x, toPos.z - fromPos.z);
+    if (horizDist > 4.5 && Array.isArray(this.world.stealthBushes)) {
+      const segX = toPos.x - fromPos.x;
+      const segZ = toPos.z - fromPos.z;
+      const segLenSq = segX * segX + segZ * segZ;
+      for (const bush of this.world.stealthBushes) {
+        const bx = bush.x - fromPos.x;
+        const bz = bush.z - fromPos.z;
+        const t = Math.max(0, Math.min(1, (bx * segX + bz * segZ) / segLenSq));
+        if (t < 0.12) continue; // Ignore bush immediately behind the enemy
+        const nearX = fromPos.x + segX * t;
+        const nearZ = fromPos.z + segZ * t;
+        if (Math.hypot(bush.x - nearX, bush.z - nearZ) < bush.r * 0.92) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   /**
@@ -526,6 +582,12 @@ export class BanditManager {
       alive: playerAlive
     } = playerState;
 
+    // 0. Spawn stealth grace window countdown
+    if (this.spawnGraceTimer > 0) {
+      this.spawnGraceTimer = Math.max(0, this.spawnGraceTimer - dt);
+    }
+    const inGrace = this.spawnGraceTimer > 0;
+
     // 1. Environmental Cloak Blending & Lighting/Movement Visibility Calculation
     const local = this.computeLocalStealth(dt, playerState);
     const env = local.env;
@@ -580,9 +642,10 @@ export class BanditManager {
         ? Math.max(0.12, (tCrouched ? 0.35 : 0.72) * (partnerState.inBush ? 0.4 : 1) * (tSprinting ? 1.5 : 1))
         : visibilityFactor;
 
-      // Detection check
+      // Detection check (suppressed during spawn stealth grace window for non-alwaysAggro enemies!)
       let canSee = false;
-      if ((playerAlive || (partnerState && partnerState.alive)) && dist < maxSightDist) {
+      const suppressDetection = inGrace && !b.alwaysAggro && b.state !== 'ALERT';
+      if (!suppressDetection && (playerAlive || (partnerState && partnerState.alive)) && dist < maxSightDist) {
         if (tGhost && b.state !== 'ALERT') {
           if (dist < 0.95) {
             canSee = true;
@@ -592,19 +655,19 @@ export class BanditManager {
             this.onFeed(`${b.name} walked right past — Ranger cloak held!`, 'sense');
           }
         } else {
-          const inCone = dot > 0.4 || dist < (tMounted ? 7.5 : tSprinting ? 6.5 : 3.2);
+          const inCone = dot > 0.44 || dist < (tMounted ? 7.0 : tSprinting ? 6.0 : 2.8);
           const effectiveDist = dist / tVisFactor;
           if (inCone && effectiveDist < maxSightDist && this._hasLineOfSight(b.pos, activeTargetPos)) {
             canSee = true;
             const closeness = Math.max(0.18, 1 - effectiveDist / maxSightDist);
-            const fillRate = closeness * (0.65 + this.smoothedExposure * 2.1);
+            const fillRate = closeness * (0.6 + this.smoothedExposure * 1.95);
             b.awareness = Math.min(1, b.awareness + dt * fillRate);
           }
         }
       }
 
       // Noise detection from sprinting or galloping nearby
-      if (!canSee && (tSprinting || (tMounted && tSpeed > 8.5))) {
+      if (!suppressDetection && !canSee && (tSprinting || (tMounted && tSpeed > 8.5))) {
         const hearDist = tMounted ? 14.5 : 9.5;
         if (dist < hearDist) {
           b.awareness = Math.min(0.82, b.awareness + dt * 0.65);
@@ -618,22 +681,22 @@ export class BanditManager {
       }
 
       if (!canSee && b.state !== 'ALERT') {
-        b.awareness = Math.max(0, b.awareness - dt * (deepBrushGhost ? 0.38 : 0.2));
+        b.awareness = Math.max(0, b.awareness - dt * (deepBrushGhost || inGrace ? 0.38 : 0.2));
       }
 
       // State transitions: IDLE -> SUSPICIOUS (Yellow Eye) -> ALERTED (Red Eye)
-      if (b.awareness >= 1 && b.state !== 'ALERT') {
+      if (!suppressDetection && b.awareness >= 1 && b.state !== 'ALERT') {
         b.state = 'ALERT';
         this.alertsTriggered++;
         this.sound.playAlert('spotted');
-        const rallied = this._callNearbyPatrols(b, 24);
+        const rallied = this._callNearbyPatrols(b, b.tag === 'horn_scout' ? 11 : 24);
         this.onFeed(
           rallied > 0
             ? `ALERTED: ${b.name} drew weapons & called ${rallied} nearby guard(s)!`
             : `ALERTED: ${b.name} spotted you and drew weapons!`,
           'warn'
         );
-      } else if (b.awareness > 0.36 && b.state === 'IDLE') {
+      } else if (!suppressDetection && b.awareness > 0.36 && b.state === 'IDLE') {
         b.state = 'INVESTIGATE';
         b.investigatePos = playerPos.clone();
         b.investigateTimer = 6.5;
@@ -642,8 +705,10 @@ export class BanditManager {
       }
 
       // Alerted guards lose track if Will escapes far out of sight OR slips into deep brush / boss fog cover
+      // Defense-wave / assault enemies (alwaysAggro) NEVER de-aggro so waves never stall!
       if (b.state === 'ALERT') {
         const lostInFog =
+          !b.alwaysAggro &&
           !canSee &&
           ((b.isBoss && this.cloakBlend > 0.55 && dist > 9) ||
             (deepBrushGhost && dist > 12) ||
@@ -670,11 +735,16 @@ export class BanditManager {
       b.attackCooldown = Math.max(0, b.attackCooldown - dt);
       let targetArmPose = 0;
 
-      // Mission 2: Beacon Runner, Mission 8: Horn Scouts, Mission 11: Rear-Fence Flankers
+      // Mission 2: Beacon Runner, Mission 8: Horn Scouts (with spawn grace & fair warning), Mission 11: Rear-Fence Flankers
       const beacon = this.world.warningBeacon;
-      if (b.state === 'ALERT' && b.tag === 'horn_scout' && !b.hornBlown) {
+      if (b.state === 'ALERT' && b.tag === 'horn_scout' && !b.hornBlown && !inGrace) {
+        if (!b.hornWarned) {
+          b.hornWarned = true;
+          this.sound.playAlert('suspicious');
+          this.onFeed(`WARNING: ${b.name} is raising a warning horn — silence them with a Saxe Knife!`, 'warn');
+        }
         b.hornTimer += dt;
-        if (b.hornTimer > 2.8) {
+        if (b.hornTimer > (b.hornGraceSeconds || 5.5)) {
           b.hornBlown = true;
           this.sound.playAlert('spotted');
         }
@@ -687,7 +757,8 @@ export class BanditManager {
           const prevX = b.pos.x;
           const prevZ = b.pos.z;
           this._turnToward(b, Math.atan2(toFence.x, toFence.z), dt * 6);
-          moveSpeed = b.isFlanker ? 5.1 : 3.9;
+          const baseFenceSpeed = b.isFlanker ? 5.1 : 3.9;
+          moveSpeed = b.maxSpeed !== null ? Math.min(baseFenceSpeed, b.maxSpeed) : baseFenceSpeed;
           // If blocked by an obstacle last tick, sidestep gently so flankers never jam on pillars/trees
           if (b._lastMoved !== undefined && b._lastMoved < 0.015) {
             b.yaw += 0.9;

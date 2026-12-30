@@ -1,13 +1,16 @@
+import * as THREE from 'three';
 import {
   MAP_REGISTRY,
   MAP_CATALOG,
   LANDMARKS,
+  ForestWorld,
   normalizeMapId,
   setActiveMapId,
   getActiveMapId,
   getTerrainHeight
 } from '../src/world.js';
-import { MISSIONS, MAIN_CAMPAIGN_COUNT, FINAL_EPISODE_INDEX } from '../src/missions.js';
+import { BanditManager } from '../src/ai.js';
+import { MISSIONS, MAIN_CAMPAIGN_COUNT, FINAL_EPISODE_INDEX, CampaignManager } from '../src/missions.js';
 import { generateRoomCode, buildWsUrl } from '../src/coop.js';
 import {
   CERTIFICATE_VARIANTS,
@@ -259,6 +262,355 @@ export async function runAllTests({ worldSource = '' } = {}) {
     assert(text.includes('Mode: Co-op Multiplayer'), 'Summary missing Co-op mode');
     assert(text.includes('Bonus Oakleaf Earned'), 'Summary missing bonus oakleaf text');
     assert(text.includes('28/28 Missions | 14 Golden Oakleaves'), 'Summary missing campaign stats');
+  });
+
+  // =========================================================================
+  // 5. Runtime Mission Validation (Missions 1-28 Grounding, Stealth, Counters & Skip)
+  // =========================================================================
+  const createMissionTestRig = () => {
+    const scene = new THREE.Scene();
+    const textures = {
+      ground: new THREE.CanvasTexture(),
+      cobble: new THREE.CanvasTexture(),
+      canyon: new THREE.CanvasTexture(),
+      snow: new THREE.CanvasTexture(),
+      frontier: new THREE.CanvasTexture(),
+      bark: new THREE.CanvasTexture(),
+      stone: new THREE.CanvasTexture(),
+      glow: new THREE.CanvasTexture(),
+      footprint: new THREE.CanvasTexture(),
+      hoofprint: new THREE.CanvasTexture(),
+      cloak: new THREE.CanvasTexture()
+    };
+    const sound = {
+      playAlert() {},
+      playPickup() {},
+      playBowRelease() {},
+      playImpact() {}
+    };
+    const world = new ForestWorld(scene, textures);
+    const feed = [];
+    const completions = [];
+    const failures = [];
+    const bandits = new BanditManager(
+      scene,
+      world,
+      sound,
+      (msg) => feed.push(msg),
+      () => {}
+    );
+    const campaign = new CampaignManager(
+      scene,
+      world,
+      bandits,
+      sound,
+      (msg) => feed.push(msg),
+      (m, summary) => completions.push({ id: m.id, summary }),
+      (m, reason) => failures.push({ id: m.id, reason })
+    );
+    const makePlayer = () => ({
+      pos: new THREE.Vector3(),
+      yaw: 0,
+      arrows: 20,
+      knives: 5,
+      weapon: 'bow',
+      crouched: false,
+      hoodUp: true,
+      mounted: false,
+      airborne: false,
+      speed: 0,
+      sprinting: false,
+      senseActive: false,
+      alive: true,
+      hp: 100,
+      maxHp: 100
+    });
+    const makeTug = () => ({
+      pos: new THREE.Vector3(),
+      yaw: 0,
+      speed: 0,
+      mounted: false,
+      airborne: false,
+      model: { root: new THREE.Group() },
+      reset() {
+        this.mounted = false;
+        this.airborne = false;
+        this.speed = 0;
+      }
+    });
+    return { scene, world, bandits, campaign, makePlayer, makeTug, feed, completions, failures };
+  };
+
+  test('All missions 1-28 have valid map IDs, non-empty objectives, active markers, and grounded spawns', () => {
+    const rig = createMissionTestRig();
+    const validMapIds = new Set(Object.keys(MAP_REGISTRY));
+
+    for (let idx = 0; idx < MAIN_CAMPAIGN_COUNT; idx++) {
+      const m = MISSIONS[idx];
+      assert(validMapIds.has(m.mapId), `Mission ${m.id} has invalid mapId "${m.mapId}"`);
+
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(idx, player, tug);
+
+      assertEqual(rig.world.mapId, m.mapId, `Mission ${m.id} loaded wrong map`);
+      const maxR = m.mapId === 'castle' ? 72 : 78;
+
+      const checkGrounded = (label, pos, maxOffsetAboveGround = 0.25) => {
+        assert(
+          pos && Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z),
+          `Mission ${m.id} ${label} has non-finite position`
+        );
+        assert(Math.hypot(pos.x, pos.z) <= maxR, `Mission ${m.id} ${label} out of arena bounds (${pos.x}, ${pos.z})`);
+        const gY = getTerrainHeight(pos.x, pos.z);
+        assert(
+          pos.y >= gY - 0.35 && pos.y <= gY + maxOffsetAboveGround,
+          `Mission ${m.id} ${label} ungrounded: y=${pos.y.toFixed(2)}, terrainY=${gY.toFixed(2)} (max +${maxOffsetAboveGround})`
+        );
+      };
+
+      // Player & Tug must spawn cleanly on walkable ground
+      checkGrounded('player', player.pos, 0.25);
+      checkGrounded('tug', tug.pos, 0.25);
+
+      // Every enemy (including lantern-bearers) and every patrol waypoint must be strictly grounded
+      for (const b of rig.bandits.bandits) {
+        checkGrounded(`enemy "${b.name}"`, b.pos, 0.25);
+        if (Array.isArray(b.patrol)) {
+          b.patrol.forEach((wp, wpIdx) => {
+            checkGrounded(`enemy "${b.name}" patrol[${wpIdx}]`, wp, 0.25);
+          });
+        }
+      }
+
+      // Mission actors (villager, messenger, runawayPony) must be grounded
+      if (rig.campaign.villager) checkGrounded('villager', rig.campaign.villager.pos, 0.25);
+      if (rig.campaign.messenger) checkGrounded('messenger', rig.campaign.messenger.pos, 0.25);
+      if (rig.campaign.runawayPony) checkGrounded('runawayPony', rig.campaign.runawayPony.pos, 0.25);
+
+      // Grounded mission props & shootable targets (ropes, beacons, lanterns, snares, etc.)
+      for (const st of rig.world.missionShootTargets) {
+        const gY = getTerrainHeight(st.pos.x, st.pos.z);
+        assert(
+          Number.isFinite(st.pos.x) && Number.isFinite(st.pos.y) && Number.isFinite(st.pos.z),
+          `Mission ${m.id} shoot target "${st.id}" non-finite`
+        );
+        assert(
+          Math.hypot(st.pos.x, st.pos.z) <= maxR,
+          `Mission ${m.id} shoot target "${st.id}" out of bounds`
+        );
+        const maxShootH = st.id.startsWith('citadel_beacon') ? 9.5 : 3.5;
+        assert(
+          st.pos.y >= gY + 0.1 && st.pos.y <= gY + maxShootH,
+          `Mission ${m.id} shoot target "${st.id}" invalid height: y=${st.pos.y.toFixed(2)}, terrainY=${gY.toFixed(2)}`
+        );
+      }
+
+      // First update tick must return non-empty objectives and a valid active marker/waypoint
+      const info = rig.campaign.update(0.016, 0.016, player, tug, () => {}, { sense: 'Q', interact: 'G' }, 10);
+      assert(
+        Array.isArray(info.objectives) && info.objectives.length > 0,
+        `Mission ${m.id} returned empty objectives`
+      );
+      for (const obj of info.objectives) {
+        assert(typeof obj.text === 'string' && obj.text.trim().length > 0, `Mission ${m.id} has blank objective text`);
+      }
+      assert(
+        info.waypoint && info.waypoint.pos && Number.isFinite(info.waypoint.pos.x) && Number.isFinite(info.waypoint.pos.z),
+        `Mission ${m.id} missing active objective waypoint marker`
+      );
+      assert(
+        typeof info.waypoint.label === 'string' && info.waypoint.label.trim().length > 0,
+        `Mission ${m.id} waypoint missing label`
+      );
+    }
+  });
+
+  test('Mission 8 enforces spawn stealth grace window, widened cover/LOS, and prevents instant horn failure', () => {
+    const rig = createMissionTestRig();
+    const player = rig.makePlayer();
+    const tug = rig.makeTug();
+
+    rig.campaign.startMission(7, player, tug); // Mission 8 (0-based index 7)
+    assertEqual(rig.campaign.activeMission.id, 8, 'Loaded Mission 8');
+    assert(rig.bandits.isInSpawnGrace(), 'Mission 8 must start with an active stealth grace window');
+    assert(rig.bandits.spawnGraceTimer >= 5.0, 'Mission 8 grace window must give at least 5 seconds');
+
+    // Simulate 5.5 seconds standing at spawn: zero alerts and zero horn failures must occur
+    let elapsed = 0;
+    for (let step = 0; step < 110; step++) {
+      elapsed += 0.05;
+      const stealth = rig.bandits.update(0.05, elapsed, player, null);
+      rig.campaign.update(0.05, elapsed, player, tug, () => {}, { sense: 'Q', interact: 'G' }, stealth.visibilityPct);
+    }
+    assertEqual(rig.failures.length, 0, 'Mission 8 must not fail from instant horn alarm in opening seconds');
+    assertEqual(rig.bandits.alertsTriggered, 0, 'Mission 8 scouts must not alert during spawn grace window');
+
+    // Verify cover/LOS occlusion blocks sight across a mission cover blind
+    const coverBlind = rig.world.stealthBushes.find((b) => b.isMissionCover);
+    assert(coverBlind, 'Mission 8 should spawn tactical cover blinds');
+    const fromPos = new THREE.Vector3(coverBlind.x - 6, getTerrainHeight(coverBlind.x - 6, coverBlind.z), coverBlind.z);
+    const toPos = new THREE.Vector3(coverBlind.x + 6, getTerrainHeight(coverBlind.x + 6, coverBlind.z), coverBlind.z);
+    assertEqual(rig.bandits._hasLineOfSight(fromPos, toPos), false, 'Cover blind must occlude enemy line of sight');
+
+    // Silencing all 4 scouts cleanly triggers completion listener
+    for (const b of rig.bandits.bandits) {
+      rig.bandits.damageBandit(b, 999, true, true, player.pos);
+    }
+    rig.campaign.update(0.05, elapsed + 0.05, player, tug, () => {}, { sense: 'Q', interact: 'G' }, 0);
+    assert(rig.completions.some((c) => c.id === 8), 'Mission 8 must complete when all 4 scouts are defeated');
+  });
+
+  test('Broken mission wave/target counters, completions (5, 9, 11, 13, 15, 18, 24, 26, 28), and F9 skip work cleanly', () => {
+    const rig = createMissionTestRig();
+
+    // Helper: eliminate all active bandits via damageBandit
+    const defeatAllBandits = (playerPos) => {
+      for (const b of rig.bandits.bandits) {
+        if (b.alive) rig.bandits.damageBandit(b, 9999, true, false, playerPos);
+      }
+      assertEqual(rig.bandits.getAliveCount(), 0, 'Defeated bandits must immediately decrement alive count to 0');
+    };
+
+    // Mission 5: 3 grounded lantern-bearers + bridge rope -> completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(4, player, tug);
+      assertEqual(rig.bandits.getAliveCount((b) => b.tag === 'lantern'), 3, 'Mission 5 starts with 3 lantern-bearers');
+      defeatAllBandits(player.pos);
+      rig.campaign.state.bridge.severRope();
+      rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 5), 'Mission 5 completes after lantern-bearers + rope severed');
+    }
+
+    // Mission 9: oil + 2 ropes + treeline escape -> completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(8, player, tug);
+      rig.campaign.performInteract({ action: 'place_oil' });
+      for (const r of rig.campaign.state.bridge.ropes) r.sever();
+      player.pos.copy(rig.campaign.state.escapePos);
+      rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 9), 'Mission 9 completes after oil, 2 ropes, and escape');
+    }
+
+    // Mission 11 (Defenders of Redmont): Wave 1 -> Wave 2 counter never stalls at 0 -> completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(10, player, tug);
+      assertEqual(rig.campaign.state.wave, 1, 'Mission 11 starts on Wave 1');
+      defeatAllBandits(player.pos);
+      const wave2Info = rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assertEqual(rig.campaign.state.wave, 2, 'Mission 11 advances immediately to Wave 2');
+      assert(rig.bandits.getAliveCount() > 0, 'Mission 11 Wave 2 spawns living raiders');
+      assert(
+        !wave2Info.objectives[0].text.includes(': 0 remaining'),
+        `Mission 11 Wave 2 objective counter must not stall at 0: "${wave2Info.objectives[0].text}"`
+      );
+      defeatAllBandits(player.pos);
+      rig.campaign.update(0.05, 0.1, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 11), 'Mission 11 completes cleanly after Wave 2');
+    }
+
+    // Mission 13: lighting all 3 beacons completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(12, player, tug);
+      for (const b of rig.campaign.state.signalBeacons) b.ignite(true);
+      rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 13), 'Mission 13 completes when all 3 beacons are lit');
+    }
+
+    // Mission 15: clearing both Wargal ambush squads completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(14, player, tug);
+      defeatAllBandits(player.pos);
+      rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 15), 'Mission 15 completes when both ambush squads are cleared');
+    }
+
+    // Mission 18: 3 waves transition with live non-zero counters and complete cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(17, player, tug);
+      for (let w = 1; w <= 2; w++) {
+        defeatAllBandits(player.pos);
+        const nextInfo = rig.campaign.update(0.05, w * 0.05, player, tug, () => {});
+        assertEqual(rig.campaign.state.wave, w + 1, `Mission 18 advances to Wave ${w + 1}`);
+        assert(
+          !nextInfo.objectives[0].text.includes(': 0 remaining'),
+          `Mission 18 Wave ${w + 1} counter must not show 0: "${nextInfo.objectives[0].text}"`
+        );
+      }
+      defeatAllBandits(player.pos);
+      rig.campaign.update(0.05, 0.2, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 18), 'Mission 18 completes after Wave 3');
+    }
+
+    // Mission 24: collecting both charters + exiting postern completes cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(23, player, tug);
+      for (const ch of rig.campaign.state.charters) ch.collect();
+      player.pos.copy(rig.campaign.state.posternPos);
+      rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 24), 'Mission 24 completes after charters + postern exit');
+    }
+
+    // Mission 26: 2 waves advance with live counters and complete cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(25, player, tug);
+      defeatAllBandits(player.pos);
+      const w2Info = rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assertEqual(rig.campaign.state.wave, 2, 'Mission 26 advances to Wave 2');
+      assert(
+        !w2Info.objectives[0].text.includes('0 raiders left'),
+        `Mission 26 Wave 2 counter must not show 0 raiders: "${w2Info.objectives[0].text}"`
+      );
+      defeatAllBandits(player.pos);
+      rig.campaign.update(0.05, 0.1, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 26), 'Mission 26 completes cleanly after Wave 2');
+    }
+
+    // Mission 28: 3 phases (Outer Gate -> Courier Escort -> Captain Thornwall) complete cleanly
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      rig.campaign.startMission(27, player, tug);
+      defeatAllBandits(player.pos);
+      const p2Info = rig.campaign.update(0.05, 0.05, player, tug, () => {});
+      assertEqual(rig.campaign.state.phase, 2, 'Mission 28 advances to Phase 2');
+      assert(p2Info.objectives.length > 0 && p2Info.waypoint, 'Mission 28 Phase 2 has objectives & waypoint');
+      player.pos.copy(rig.campaign.state.keepStepsPos);
+      rig.campaign.villager.pos.copy(rig.campaign.state.keepStepsPos);
+      const p3Info = rig.campaign.update(0.05, 0.1, player, tug, () => {});
+      assertEqual(rig.campaign.state.phase, 3, 'Mission 28 advances to Phase 3');
+      assert(p3Info.objectives.length > 0 && p3Info.waypoint, 'Mission 28 Phase 3 has objectives & waypoint');
+      defeatAllBandits(player.pos);
+      rig.campaign.update(0.05, 0.15, player, tug, () => {});
+      assert(rig.completions.some((c) => c.id === 28), 'Mission 28 completes cleanly after Phase 3');
+    }
+
+    // F9 / Pause Skip fallback (forceCompleteMission) advances cleanly on any mission
+    {
+      const player = rig.makePlayer();
+      const tug = rig.makeTug();
+      const before = rig.completions.length;
+      rig.campaign.startMission(10, player, tug);
+      rig.campaign.forceCompleteMission();
+      assertEqual(rig.completions.length, before + 1, 'F9 / Pause skip forceCompleteMission must invoke completion listener');
+      assertEqual(rig.campaign.state.finished, true, 'forceCompleteMission marks mission finished');
+    }
   });
 
   const results = [];

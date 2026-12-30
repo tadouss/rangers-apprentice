@@ -836,6 +836,10 @@ export class ForestWorld {
     archGroup.add(p1, p2, bridgeDeck, banner);
     this.envGroup.add(archGroup);
     this.worldSolidMeshes.push(p1, p2, bridgeDeck);
+    const aCos = Math.cos(0.72);
+    const aSin = Math.sin(0.72);
+    this.colliders.push({ x: r.x - 4.2 * aCos, z: r.z + 4.2 * aSin, r: 1.25, height: 6.2, kind: 'ruin' });
+    this.colliders.push({ x: r.x + 4.2 * aCos, z: r.z - 4.2 * aSin, r: 1.25, height: 6.2, kind: 'ruin' });
 
     // Torch-lit Courtyard Braziers (kept clear of Mission 11 defensive spawn so Will isn't exposed at frame 0!)
     const torches = [
@@ -935,6 +939,10 @@ export class ForestWorld {
       g.add(lP, rP, brokenSpan);
       this.envGroup.add(g);
       this.worldSolidMeshes.push(lP, rP, brokenSpan);
+      const ac = Math.cos(a.yaw);
+      const as = Math.sin(a.yaw);
+      this.colliders.push({ x: a.x - 4.2 * ac, z: a.z + 4.2 * as, r: 1.15, height: 5.6, kind: 'rock' });
+      this.colliders.push({ x: a.x + 4.2 * ac, z: a.z - 4.2 * as, r: 1.15, height: 5.0, kind: 'rock' });
       this.stealthBushes.push({ x: a.x - 3.5, z: a.z + 2.5, r: 2.2 });
     }
 
@@ -2229,6 +2237,9 @@ export class ForestWorld {
     }
     this.missionArrowRefills = [];
 
+    // Remove mission-scoped stealth cover blinds so they never bleed across missions
+    this.stealthBushes = this.stealthBushes.filter((b) => !b.isMissionCover);
+
     for (const cf of this.campfires) {
       cf.extinguished = false;
       cf.flame.visible = true;
@@ -2356,7 +2367,10 @@ export class ForestWorld {
   }
 
   spawnCampTorches(positions) {
-    for (const [tx, tz] of positions) {
+    for (const [rx, rz] of positions) {
+      const safe = this.findSafeSpawn(rx, rz, 0.8);
+      const tx = safe.x;
+      const tz = safe.z;
       const y = getTerrainHeight(tx, tz);
       const g = new THREE.Group();
       g.position.set(tx, y, tz);
@@ -2420,7 +2434,10 @@ export class ForestWorld {
     }
   }
 
-  spawnLookoutTowerAndBridge(x, z, onRopeSevered) {
+  spawnLookoutTowerAndBridge(rx, rz, onRopeSevered) {
+    const safe = this.findSafeSpawn(rx, rz, 3.0);
+    const x = safe.x;
+    const z = safe.z;
     const y = getTerrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -2436,47 +2453,81 @@ export class ForestWorld {
     roof.position.y = 9.4;
     roof.rotation.y = Math.PI / 4;
     g.add(deck, roof);
-
-    const bridgeGroup = new THREE.Group();
-    bridgeGroup.position.set(-7.5, 1.8, 4.5);
-    bridgeGroup.rotation.y = 0.55;
-    const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 2.6), flatMat(0x6b4d31));
-    bridgeGroup.add(plankDeck);
-    const anchorPost = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.8, 6), timber);
-    anchorPost.position.set(4.1, 1.8, 0);
-    bridgeGroup.add(anchorPost);
-
-    const ropeMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 2.4, 6),
-      new THREE.MeshStandardMaterial({ color: 0xe3b856, emissive: 0xd98e26, emissiveIntensity: 0.65 })
-    );
-    ropeMesh.position.set(3.2, 2.5, 0);
-    ropeMesh.rotation.z = 0.72;
-    const ropeGlow = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.85, depthWrite: false })
-    );
-    ropeGlow.position.set(3.2, 2.65, 0);
-    ropeGlow.scale.set(1.9, 1.9, 1);
-    bridgeGroup.add(ropeMesh, ropeGlow);
-    g.add(bridgeGroup);
     this.missionGroup.add(g);
 
-    g.updateMatrixWorld(true);
-    const ropeWorld = new THREE.Vector3();
-    ropeMesh.getWorldPosition(ropeWorld);
-    const bridgeState = { plankDeck, ropeMesh, ropeGlow, dropped: false, dropAnim: 0, ropePos: ropeWorld, towerTopPos: new THREE.Vector3(x, y + 6.4, z) };
+    // Place the reinforcement bridge cleanly on grounded, walkable terrain beside the lookout tower
+    const bridgeSafe = this.findSafeSpawn(x - 7.5, z + 4.5, 2.6);
+    const by = getTerrainHeight(bridgeSafe.x, bridgeSafe.z);
+    const bridgeYaw = 0.55;
+    const bridgeGroup = new THREE.Group();
+    bridgeGroup.position.set(bridgeSafe.x, by, bridgeSafe.z);
+    bridgeGroup.rotation.y = bridgeYaw;
+    const plankDeck = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.35, 2.6), flatMat(0x6b4d31));
+    plankDeck.position.y = 0.65;
+    bridgeGroup.add(plankDeck);
+    const anchorPost = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 3.8, 6), timber);
+    anchorPost.position.set(3.8, 1.9, 0);
+    bridgeGroup.add(anchorPost);
+
+    const ropeLocalX = 3.0;
+    const ropeLocalY = 2.05;
+    const ropeLocalZ = 0;
+    const ropeMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 2.1, 6),
+      new THREE.MeshStandardMaterial({ color: 0xe3b856, emissive: 0xd98e26, emissiveIntensity: 0.72 })
+    );
+    ropeMesh.position.set(ropeLocalX, ropeLocalY, ropeLocalZ);
+    ropeMesh.rotation.z = 0.72;
+    const ropeGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    ropeGlow.position.set(ropeLocalX, ropeLocalY + 0.15, ropeLocalZ);
+    ropeGlow.scale.set(2.1, 2.1, 1);
+    bridgeGroup.add(ropeMesh, ropeGlow);
+    this.missionGroup.add(bridgeGroup);
+
+    const ropeWorldX = bridgeSafe.x + ropeLocalX * Math.cos(bridgeYaw) + ropeLocalZ * Math.sin(bridgeYaw);
+    const ropeWorldZ = bridgeSafe.z - ropeLocalX * Math.sin(bridgeYaw) + ropeLocalZ * Math.cos(bridgeYaw);
+    const ropeGroundY = getTerrainHeight(ropeWorldX, ropeWorldZ);
+    const ropeWorld = new THREE.Vector3(ropeWorldX, ropeGroundY + ropeLocalY, ropeWorldZ);
+    const guardPostSafe = this.findSafeSpawn(x - 2.6, z + 2.4, 0.8);
+    const towerGuardPos = new THREE.Vector3(
+      guardPostSafe.x,
+      getTerrainHeight(guardPostSafe.x, guardPostSafe.z),
+      guardPostSafe.z
+    );
+
+    const bridgeState = {
+      plankDeck,
+      ropeMesh,
+      ropeGlow,
+      dropped: false,
+      dropAnim: 0,
+      ropePos: ropeWorld,
+      ropeGroundPos: new THREE.Vector3(ropeWorldX, ropeGroundY, ropeWorldZ),
+      towerPos: new THREE.Vector3(x, y, z),
+      towerTopPos: towerGuardPos,
+      severRope: () => {
+        if (bridgeState.dropped) return false;
+        bridgeState.dropped = true;
+        ropeMesh.visible = false;
+        ropeGlow.visible = false;
+        const target = this.missionShootTargets.find((t) => t.id === 'bridge_rope');
+        if (target) target.hit = true;
+        if (onRopeSevered) onRopeSevered();
+        return true;
+      }
+    };
     this.lookoutBridge = bridgeState;
 
     this.missionShootTargets.push({
       id: 'bridge_rope',
+      mapId: this.mapId,
       pos: ropeWorld,
-      radius: 0.95,
+      radius: 1.65,
       hit: false,
       onHit: () => {
-        bridgeState.dropped = true;
-        ropeMesh.visible = false;
-        ropeGlow.visible = false;
-        if (onRopeSevered) onRopeSevered();
+        bridgeState.severRope();
       }
     });
     return bridgeState;
@@ -2514,7 +2565,10 @@ export class ForestWorld {
     return { pos: new THREE.Vector3(x, y, z), glow };
   }
 
-  spawnRiverBridge(x, z, yaw, withSabotageRopes = false, onRopeHit = null) {
+  spawnRiverBridge(rx, rz, yaw, withSabotageRopes = false, onRopeHit = null) {
+    const safe = this.findSafeSpawn(rx, rz, 3.0);
+    const x = safe.x;
+    const z = safe.z;
     const y = getTerrainHeight(x, z);
     const g = new THREE.Group();
     g.position.set(x, y, z);
@@ -2530,15 +2584,15 @@ export class ForestWorld {
 
     const deckGroup = new THREE.Group();
     const deck = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.42, 3.6), timber);
-    deck.position.y = 1.05;
+    deck.position.y = 0.95;
     deckGroup.add(deck);
     for (const side of [-1.65, 1.65]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.14, 0.14), timber);
-      rail.position.set(0, 1.95, side);
+      rail.position.set(0, 1.85, side);
       deckGroup.add(rail);
       for (const px of [-4.2, 0, 4.2]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.4, 5), timber);
-        post.position.set(px, 1.2, side);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.3, 5), timber);
+        post.position.set(px, 1.15, side);
         deckGroup.add(post);
       }
     }
@@ -2548,41 +2602,61 @@ export class ForestWorld {
     let oilFlame = null;
     if (withSabotageRopes) {
       oilFlame = new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.2, 6), new THREE.MeshBasicMaterial({ color: 0xff7b24 }));
-      oilFlame.position.set(0, 2.1, 0);
+      oilFlame.position.set(0, 2.0, 0);
       oilFlame.visible = false;
       deckGroup.add(oilFlame);
       const ropeOffsets = [
-        { id: 'bridge_rope_1', x: 3.4, y: 2.35, z: -1.65 },
-        { id: 'bridge_rope_2', x: 3.4, y: 2.35, z: 1.65 }
+        { id: 'bridge_rope_1', label: 'North Support Rope', x: 3.4, y: 2.15, z: -1.65 },
+        { id: 'bridge_rope_2', label: 'South Support Rope', x: 3.4, y: 2.15, z: 1.65 }
       ];
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
       for (const ro of ropeOffsets) {
         const ropeMesh = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.12, 0.12, 2.1, 6),
-          new THREE.MeshStandardMaterial({ color: 0xf2c85b, emissive: 0xd98e26, emissiveIntensity: 0.7 })
+          new THREE.CylinderGeometry(0.14, 0.14, 2.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0xf2c85b, emissive: 0xd98e26, emissiveIntensity: 0.75 })
         );
         ropeMesh.position.set(ro.x, ro.y, ro.z);
         ropeMesh.rotation.z = 0.55;
         const glow = new THREE.Sprite(
-          new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.85, depthWrite: false })
+          new THREE.SpriteMaterial({ map: this.textures.glow, color: 0xffc857, transparent: true, opacity: 0.9, depthWrite: false })
         );
         glow.position.set(ro.x, ro.y + 0.15, ro.z);
-        glow.scale.set(1.7, 1.7, 1);
+        glow.scale.set(1.9, 1.9, 1);
         deckGroup.add(ropeMesh, glow);
-        g.updateMatrixWorld(true);
-        const worldPos = new THREE.Vector3();
-        ropeMesh.getWorldPosition(worldPos);
-        ropeObjects.push({ id: ro.id, mesh: ropeMesh, glow, pos: worldPos, cut: false });
-        this.missionShootTargets.push({
+
+        const wx = x + ro.x * cosY + ro.z * sinY;
+        const wz = z - ro.x * sinY + ro.z * cosY;
+        const wy = getTerrainHeight(wx, wz);
+        const worldPos = new THREE.Vector3(wx, wy + ro.y, wz);
+        const ropeEntry = {
           id: ro.id,
+          label: ro.label,
+          mesh: ropeMesh,
+          glow,
           pos: worldPos,
-          radius: 0.95,
-          hit: false,
-          onHit: () => {
+          groundPos: new THREE.Vector3(wx, wy, wz),
+          cut: false,
+          sever: () => {
+            if (ropeEntry.cut) return false;
+            ropeEntry.cut = true;
             ropeMesh.visible = false;
             glow.visible = false;
-            const entry = ropeObjects.find((r) => r.id === ro.id);
-            if (entry) entry.cut = true;
+            const target = this.missionShootTargets.find((t) => t.id === ro.id);
+            if (target) target.hit = true;
             if (onRopeHit) onRopeHit(ro.id);
+            return true;
+          }
+        };
+        ropeObjects.push(ropeEntry);
+        this.missionShootTargets.push({
+          id: ro.id,
+          mapId: this.mapId,
+          pos: worldPos,
+          radius: 1.55,
+          hit: false,
+          onHit: () => {
+            ropeEntry.sever();
           }
         });
       }
@@ -2591,6 +2665,33 @@ export class ForestWorld {
     const state = { pos: new THREE.Vector3(x, y, z), deckGroup, oilFlame, oilPlaced: false, ropes: ropeObjects, collapsed: false, collapseAnim: 0 };
     if (withSabotageRopes) this.burningBridge = state;
     return state;
+  }
+
+  /** Spawns tactical mission-scoped stealth cover clusters (e.g., snowdrifts/pine blinds for Mission 8). */
+  spawnMissionCoverBlinds(coords) {
+    const coverMat = this.mapId === 'skandia'
+      ? flatMat(0x37524c)
+      : this.mapId === 'castle'
+      ? flatMat(0x4b4f54)
+      : flatMat(0x355331);
+    const capMat = this.mapId === 'skandia' ? flatMat(0xdce9f2) : flatMat(0x416036);
+
+    for (const [rx, rz, radius = 2.1] of coords) {
+      const safe = this.findSafeSpawn(rx, rz, 1.4);
+      const y = getTerrainHeight(safe.x, safe.z);
+      const g = new THREE.Group();
+      g.position.set(safe.x, y, safe.z);
+      const base = new THREE.Mesh(new THREE.DodecahedronGeometry(radius * 0.62, 0), coverMat);
+      base.position.y = 0.55;
+      base.scale.set(1.25, 0.72, 1.15);
+      const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(radius * 0.45, 0), capMat);
+      cap.position.set(0.18, 0.85, -0.1);
+      cap.scale.set(1.1, 0.55, 1.0);
+      g.add(base, cap);
+      this.missionGroup.add(g);
+      const bush = { x: safe.x, z: safe.z, r: radius, isMissionCover: true };
+      this.stealthBushes.push(bush);
+    }
   }
 
   spawnWargalCanyon() {
@@ -2613,8 +2714,9 @@ export class ForestWorld {
       this.colliders.push(col);
       this.missionColliders.push(col);
     }
-    const ex = 29;
-    const ez = -25;
+    const exSafe = this.findSafeSpawn(29, -25, 2.0);
+    const ex = exSafe.x;
+    const ez = exSafe.z;
     const ey = getTerrainHeight(ex, ez);
     const exitBeacon = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x7ef2a6, transparent: true, opacity: 0.8, depthWrite: false })
@@ -2629,7 +2731,8 @@ export class ForestWorld {
     // Positioned cleanly inside playable bounds on ALL maps (including Castle Redmont) & directly visible!
     const timber = flatMat(0x6c4c2e);
     const bannerMat = flatMat(0x2f5e3b);
-    const fencePos = new THREE.Vector3(-42, getTerrainHeight(-42, 43), 43);
+    const fSafe = this.findSafeSpawn(-40, 41, 2.6);
+    const fencePos = new THREE.Vector3(fSafe.x, getTerrainHeight(fSafe.x, fSafe.z), fSafe.z);
     const fg = new THREE.Group();
     fg.position.copy(fencePos);
     fg.rotation.y = 0.72;
@@ -2651,16 +2754,21 @@ export class ForestWorld {
       flag.position.set(sx + 0.42, 3.1, 0);
       fg.add(pole, flag);
     }
-    fg.add(rail1, rail2);
+    const fenceGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x82e89d, transparent: true, opacity: 0.65, depthWrite: false })
+    );
+    fenceGlow.position.set(0, 3.1, 0);
+    fenceGlow.scale.set(2.4, 2.4, 1);
+    fg.add(rail1, rail2, fenceGlow);
     this.missionGroup.add(fg);
 
-    // High-ground archer timber deck overlooking the raid approach
-    const hx = -32;
-    const hz = 33;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.9, 4.6), flatMat(0x5c4631));
-    deck.position.set(hx, getTerrainHeight(hx, hz) + 0.45, hz);
+    // Flush grounded timber lookout pad (never clips Will's legs!) + arrow resupply crate
+    const padSafe = this.findSafeSpawn(-32, 33, 2.0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 4.4), flatMat(0x5c4631));
+    deck.position.set(padSafe.x, getTerrainHeight(padSafe.x, padSafe.z) + 0.06, padSafe.z);
     deck.receiveShadow = true;
     this.missionGroup.add(deck);
+    this.addMissionArrowRefill(-35, 36);
     return { fencePos };
   }
 
@@ -2675,8 +2783,9 @@ export class ForestWorld {
     ];
     const beacons = [];
     for (const t of towerOffsets) {
-      const tx = c.x + t.dx;
-      const tz = c.z + t.dz;
+      const tSafe = this.findSafeSpawn(c.x + t.dx, c.z + t.dz, 2.2);
+      const tx = tSafe.x;
+      const tz = tSafe.z;
       const ty = getTerrainHeight(tx, tz);
       const tw = new THREE.Group();
       tw.position.set(tx, ty, tz);
@@ -2701,8 +2810,9 @@ export class ForestWorld {
         beacons.push(bObj);
         this.missionShootTargets.push({
           id: t.beaconId,
+          mapId: this.mapId,
           pos: worldPos,
-          radius: 1.15,
+          radius: 1.5,
           hit: false,
           onHit: () => {
             bObj.disabled = true;
@@ -2794,8 +2904,9 @@ export class ForestWorld {
       // Also allow lighting from range with a Longbow fire-arrow!
       this.missionShootTargets.push({
         id,
-        pos: new THREE.Vector3(safe.x, y + 2.8, safe.z),
-        radius: 1.55,
+        mapId: this.mapId,
+        pos: new THREE.Vector3(safe.x, y + 2.6, safe.z),
+        radius: 2.0,
         hit: false,
         onHit: () => {
           entry.ignite(true);
@@ -2857,8 +2968,8 @@ export class ForestWorld {
     g.add(pL, pR, beam, gateBar, banner);
     this.missionGroup.add(g);
 
-    // Nearby infinite arrow refill crate so defender never soft-locks across 3 waves
-    this._addArrowRefill(-26, 28);
+    // Nearby mission-scoped arrow refill crate so defender never soft-locks across 3 waves
+    this.addMissionArrowRefill(-26, 28);
     return { gatePos: new THREE.Vector3(safe.x, y, safe.z) };
   }
 
@@ -2977,6 +3088,7 @@ export class ForestWorld {
       // Allow safely disarming a snare by shooting its anchor stake from range!
       this.missionShootTargets.push({
         id,
+        mapId: this.mapId,
         pos: new THREE.Vector3(safe.x, y + 0.55, safe.z),
         radius: 1.3,
         hit: false,
@@ -3058,6 +3170,7 @@ export class ForestWorld {
 
       this.missionShootTargets.push({
         id,
+        mapId: this.mapId,
         pos: new THREE.Vector3(safe.x + 0.62, y + 2.35, safe.z),
         radius: 1.4,
         hit: false,
@@ -3135,6 +3248,7 @@ export class ForestWorld {
 
     this.missionShootTargets.push({
       id: 'rockslide_brace',
+      mapId: this.mapId,
       pos: new THREE.Vector3(safe.x, y + 2.2, safe.z + 1.0),
       radius: 1.8,
       hit: false,
@@ -3328,8 +3442,13 @@ export class ForestWorld {
       flame.position.y = 2.95;
       const light = new THREE.PointLight(0x6ad6ff, 2.8, 24, 1.5);
       light.position.y = 3.2;
+      const guideGlow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: this.textures.glow, color: 0x74dcff, transparent: true, opacity: 0.78, depthWrite: false })
+      );
+      guideGlow.position.y = 3.35;
+      guideGlow.scale.set(2.4, 2.4, 1);
 
-      g.add(stand, bowl, flame, light);
+      g.add(stand, bowl, flame, light, guideGlow);
       this.missionGroup.add(g);
 
       points.push({
@@ -3338,6 +3457,7 @@ export class ForestWorld {
         pos: new THREE.Vector3(safe.x, y, safe.z),
         flame,
         light,
+        guideGlow,
         hp: 100
       });
     });
@@ -3387,15 +3507,15 @@ export class ForestWorld {
     return Math.max(0, Math.min(1, -sunElev * 1.4 + 0.15));
   }
 
-  isInsideBush(x, z) {
+  isInsideBush(x, z, pad = 0.3) {
     for (const b of this.stealthBushes) {
-      if (Math.hypot(x - b.x, z - b.z) < b.r) return true;
+      if (Math.hypot(x - b.x, z - b.z) < b.r + pad) return true;
     }
     return false;
   }
 
   getEnvironmentStealth(x, z) {
-    const inThickBrush = this.isInsideBush(x, z);
+    const inThickBrush = this.isInsideBush(x, z, 0.35);
     let nearTree = false;
     let underCanopy = false;
     let nearRockOrRuin = false;
@@ -3403,10 +3523,10 @@ export class ForestWorld {
     for (const c of this.colliders) {
       const d = Math.hypot(x - c.x, z - c.z) - c.r;
       if (c.kind === 'tree') {
-        if (d < 1.85) nearTree = true;
-        if (d < (c.canopyR || 2.8)) underCanopy = true;
+        if (d < 2.25) nearTree = true;
+        if (d < (c.canopyR || 2.9)) underCanopy = true;
       } else if (c.kind === 'rock' || c.kind === 'ruin') {
-        if (d < 2.4) nearRockOrRuin = true;
+        if (d < 2.75) nearRockOrRuin = true;
       }
     }
 

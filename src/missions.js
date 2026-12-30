@@ -825,6 +825,9 @@ export class CampaignManager {
     if (m.knifeOnly) {
       player.weapon = 'knife';
     }
+    if (m.id === 8 || m.id === 24) {
+      player.crouched = true;
+    }
 
     tug.reset();
     const safeT = m.startMounted
@@ -841,6 +844,7 @@ export class CampaignManager {
 
     this.state = {
       mapId: this.world.mapId,
+      elapsed: 0,
       finished: false,
       peakVisibility: 0,
       arrowsFired: 0,
@@ -1020,15 +1024,16 @@ export class CampaignManager {
 
   _setupMission5() {
     this.state.ropeSevered = false;
-    this.state.bridge = this.world.spawnLookoutTowerAndBridge(38, -32, () => {
+    this.world.addMissionArrowRefill(16, -12);
+    this.state.bridge = this.world.spawnLookoutTowerAndBridge(36, -30, () => {
       this.state.ropeSevered = true;
       this.onFeed('Bridge support rope severed! Enemy reinforcements cut off!', 'gold');
     });
-    const tTop = this.state.bridge.towerTopPos;
+    const tGuard = this.state.bridge.towerTopPos;
     this.bandits.spawnSquad([
-      { name: 'Tower Lantern-Bearer', tag: 'lantern', isArcher: true, isLanternBearer: true, fixedY: tTop.y, x: tTop.x, z: tTop.z, yaw: -0.8 },
-      { name: 'Bridge Lantern-Bearer', tag: 'lantern', isArcher: true, isLanternBearer: true, x: 29, z: -25, yaw: -0.9, patrol: [new THREE.Vector3(27, 0, -23), new THREE.Vector3(33, 0, -28)] },
-      { name: 'Outpost Lantern-Bearer', tag: 'lantern', isLanternBearer: true, x: 42, z: -38, yaw: -0.7, patrol: [new THREE.Vector3(39, 0, -37), new THREE.Vector3(45, 0, -33)] }
+      { name: 'Tower Lantern-Bearer', tag: 'lantern', isArcher: true, isLanternBearer: true, x: tGuard.x, z: tGuard.z, yaw: -0.8 },
+      { name: 'Bridge Lantern-Bearer', tag: 'lantern', isArcher: true, isLanternBearer: true, x: 26, z: -22, yaw: -0.9, patrol: [new THREE.Vector3(24, 0, -20), new THREE.Vector3(30, 0, -25)] },
+      { name: 'Outpost Lantern-Bearer', tag: 'lantern', isLanternBearer: true, x: 40, z: -36, yaw: -0.7, patrol: [new THREE.Vector3(37, 0, -35), new THREE.Vector3(43, 0, -31)] }
     ]);
   }
 
@@ -1053,6 +1058,7 @@ export class CampaignManager {
   _setupMission7() {
     this.state.senseUsed = false;
     this.state.wagonMarked = false;
+    this.bandits.setSpawnGrace(3.5);
     const wSafe = this.world.findSafeSpawn(22, -20, 2.5);
     this.state.wagon = this.world.spawnStolenWagon(wSafe.x, wSafe.z);
 
@@ -1074,21 +1080,32 @@ export class CampaignManager {
 
   _setupMission8() {
     this.state.bridge = this.world.spawnRiverBridge(8, -2, 0.72, false);
+    this.state.hornGraceSeconds = 8.0;
+    // Fair stealth grace window on spawn + snow-pine cover blinds along the bridge approach
+    this.world.spawnMissionCoverBlinds([
+      [-14, 14, 2.4],
+      [-8, 10, 2.2],
+      [-2, 9, 2.2],
+      [3, -1, 2.1],
+      [11, 5, 2.2]
+    ]);
+    this.bandits.setSpawnGrace(6.0);
     this.bandits.spawnSquad([
-      { name: 'Pine Blind Scout', tag: 'horn_scout', isArcher: true, hp: 60, x: -1, z: 5, yaw: -0.8 },
-      { name: 'Bridge Bush Scout', tag: 'horn_scout', hp: 60, x: 6, z: -7, yaw: 2.1, patrol: [new THREE.Vector3(4, 0, -6), new THREE.Vector3(9, 0, -9)] },
-      { name: 'Ridge Canopy Scout', tag: 'horn_scout', isArcher: true, hp: 60, x: 14, z: 3, yaw: -1.7 },
-      { name: 'East Bank Scout', tag: 'horn_scout', hp: 60, x: 17, z: -9, yaw: 2.4 }
+      { name: 'Pine Blind Scout', tag: 'horn_scout', isArcher: true, hp: 52, hornGraceSeconds: 5.5, x: 1, z: 4, yaw: 1.65 },
+      { name: 'Bridge Bush Scout', tag: 'horn_scout', hp: 52, hornGraceSeconds: 5.5, x: 6, z: -7, yaw: 2.1, patrol: [new THREE.Vector3(4, 0, -6), new THREE.Vector3(9, 0, -9)] },
+      { name: 'Ridge Canopy Scout', tag: 'horn_scout', isArcher: true, hp: 52, hornGraceSeconds: 5.5, x: 14, z: 3, yaw: 1.2 },
+      { name: 'East Bank Scout', tag: 'horn_scout', hp: 52, hornGraceSeconds: 5.5, x: 17, z: -9, yaw: 2.4 }
     ]);
   }
 
   _setupMission9() {
     this.state.oilDelivered = false;
     this.state.ropesCut = 0;
-    this.state.escapePos = new THREE.Vector3(-28, getTerrainHeight(-28, 25), 25);
+    const escSafe = this.world.findSafeSpawn(-28, 25, 2.0);
+    this.state.escapePos = new THREE.Vector3(escSafe.x, getTerrainHeight(escSafe.x, escSafe.z), escSafe.z);
 
     this.state.bridge = this.world.spawnRiverBridge(10, -4, 0.74, true, () => {
-      this.state.ropesCut++;
+      this.state.ropesCut = this.state.bridge ? this.state.bridge.ropes.filter((r) => r.cut).length : this.state.ropesCut + 1;
       this.onFeed(`Bridge support rope cut (${this.state.ropesCut}/2)!`, 'gold');
       if (this.state.ropesCut >= 2 && this.state.oilDelivered) {
         this.state.bridge.collapsed = true;
@@ -1100,7 +1117,7 @@ export class CampaignManager {
     this.extractionMarker = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: this.world.textures.glow, color: 0x7ef2a6, transparent: true, opacity: 0.78, depthWrite: false })
     );
-    this.extractionMarker.position.set(-28, getTerrainHeight(-28, 25) + 2.4, 25);
+    this.extractionMarker.position.set(escSafe.x, this.state.escapePos.y + 2.4, escSafe.z);
     this.extractionMarker.scale.set(2.8, 2.8, 1);
     this.extractionMarker.visible = false;
     this.scene.add(this.extractionMarker);
@@ -1116,6 +1133,7 @@ export class CampaignManager {
   _setupMission10() {
     const canyon = this.world.spawnWargalCanyon();
     this.state.exitPos = canyon.exitPos;
+    this.bandits.setSpawnGrace(3.5);
 
     this.bandits.spawnSquad([
       { name: 'Pass Gatekeeper', x: -19, z: 18, yaw: -0.8, patrol: [new THREE.Vector3(-22, 0, 20), new THREE.Vector3(-14, 0, 14)] },
@@ -1137,21 +1155,21 @@ export class CampaignManager {
 
   _spawnDefenseWave(waveNum) {
     const fp = this.state.fencePos;
-    // All raiders spawn cleanly inside courtyard bounds (34m-48m away) so Will has tactical time to shoot & mount Tug!
+    // Grounded, active courtyard assault spawns (alwaysAggro so raiders never stall behind walls!)
     if (waveNum === 1) {
       this.bandits.spawnSquad([
-        { name: 'Raider Vanguard', startAlert: true, x: 4, z: 4, yaw: -0.9 },
-        { name: 'Raider Bowman', isArcher: true, startAlert: true, x: 10, z: -2, yaw: -0.8 },
-        { name: 'Rear-Fence Flanker', isFlanker: true, hp: 58, startAlert: true, fenceTarget: fp, x: -4, z: -4, yaw: -0.6 },
-        { name: 'Fence Sapper', isFlanker: true, hp: 58, startAlert: true, fenceTarget: fp, x: -24, z: -6, yaw: 0.25 }
+        { name: 'Raider Vanguard', startAlert: true, alwaysAggro: true, x: -10, z: 12, yaw: -0.9 },
+        { name: 'Raider Bowman', isArcher: true, startAlert: true, alwaysAggro: true, x: -4, z: 8, yaw: -0.8 },
+        { name: 'Rear-Fence Flanker', isFlanker: true, hp: 58, startAlert: true, alwaysAggro: true, fenceTarget: fp, x: -14, z: 4, yaw: -0.6 },
+        { name: 'Fence Sapper', isFlanker: true, hp: 58, startAlert: true, alwaysAggro: true, fenceTarget: fp, x: -24, z: 6, yaw: 0.25 }
       ]);
     } else {
       this.bandits.spawnSquad([
-        { name: 'Raid Leader', hp: 125, startAlert: true, x: 12, z: -4, yaw: -0.9 },
-        { name: 'Storm Archer', isArcher: true, startAlert: true, x: 14, z: 6, yaw: -0.8 },
-        { name: 'Mounted Flanker', isMounted: true, isArcher: true, startAlert: true, x: 18, z: -12, yaw: -0.9 },
-        { name: 'Rear-Fence Flanker', isFlanker: true, hp: 62, startAlert: true, fenceTarget: fp, x: -22, z: -10, yaw: 0.35 },
-        { name: 'Fence Raider', isFlanker: true, hp: 62, startAlert: true, fenceTarget: fp, x: -6, z: -12, yaw: -0.4 }
+        { name: 'Raid Leader', hp: 125, startAlert: true, alwaysAggro: true, x: -6, z: 8, yaw: -0.9 },
+        { name: 'Storm Archer', isArcher: true, startAlert: true, alwaysAggro: true, x: 2, z: 10, yaw: -0.8 },
+        { name: 'Mounted Flanker', isMounted: true, isArcher: true, startAlert: true, alwaysAggro: true, x: 4, z: -2, yaw: -0.9 },
+        { name: 'Rear-Fence Flanker', isFlanker: true, hp: 62, startAlert: true, alwaysAggro: true, fenceTarget: fp, x: -22, z: 4, yaw: 0.35 },
+        { name: 'Fence Raider', isFlanker: true, hp: 62, startAlert: true, alwaysAggro: true, fenceTarget: fp, x: -10, z: 0, yaw: -0.4 }
       ]);
     }
   }
@@ -1187,10 +1205,18 @@ export class CampaignManager {
     const dockSafe = this.world.findSafeSpawn(44, -40, 2.5);
     this.state.dockPos = new THREE.Vector3(dockSafe.x, getTerrainHeight(dockSafe.x, dockSafe.z), dockSafe.z);
 
+    this.extractionMarker = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: this.world.textures.glow, color: 0x74d4ff, transparent: true, opacity: 0.72, depthWrite: false })
+    );
+    this.extractionMarker.position.set(dockSafe.x, this.state.dockPos.y + 3.0, dockSafe.z);
+    this.extractionMarker.scale.set(2.8, 2.8, 1);
+    this.extractionMarker.visible = true;
+    this.scene.add(this.extractionMarker);
+
     this.state.signalBeacons = this.world.spawnSignalBeacons(
       [[-16, 18], [6, -2], [28, -22]],
       (beacon, byArrow) => {
-        this.state.beaconsLit++;
+        this.state.beaconsLit = this.state.signalBeacons.filter((b) => b.lit).length;
         if (byArrow) this.state.litByArrow = true;
         this.sound.playPickup();
         this.onFeed(
@@ -1200,11 +1226,11 @@ export class CampaignManager {
       }
     );
 
-    // Raiders advancing steadily toward the Skandian dock
+    // Raiders advancing steadily toward the Skandian dock at a fair, interceptable pace
     this.bandits.spawnSquad([
-      { name: 'Coastal Raider', tag: 'dock_raider', fenceTarget: this.state.dockPos, startAlert: true, x: -6, z: 12, yaw: 2.3 },
-      { name: 'Fjord Scout', tag: 'dock_raider', isArcher: true, fenceTarget: this.state.dockPos, startAlert: true, x: 2, z: 6, yaw: 2.3 },
-      { name: 'Dock Vanguard', tag: 'dock_raider', isFlanker: true, fenceTarget: this.state.dockPos, startAlert: true, x: -12, z: 2, yaw: 2.2 }
+      { name: 'Coastal Raider', tag: 'dock_raider', fenceTarget: this.state.dockPos, startAlert: true, alwaysAggro: true, maxSpeed: 2.35, x: -20, z: 20, yaw: 2.3 },
+      { name: 'Fjord Scout', tag: 'dock_raider', isArcher: true, fenceTarget: this.state.dockPos, startAlert: true, alwaysAggro: true, maxSpeed: 2.25, x: -12, z: 14, yaw: 2.3 },
+      { name: 'Dock Vanguard', tag: 'dock_raider', isFlanker: true, fenceTarget: this.state.dockPos, startAlert: true, alwaysAggro: true, maxSpeed: 2.45, x: -16, z: 8, yaw: 2.2 }
     ]);
   }
 
@@ -1212,6 +1238,7 @@ export class CampaignManager {
     this.state.letterDropped = false;
     this.state.letterRecovered = false;
     this.state.waypointsHit = 0;
+    this.bandits.setSpawnGrace(3.5);
 
     const route = [
       this.world.findSafeSpawn(-16, 18, 0.8),
@@ -1242,15 +1269,16 @@ export class CampaignManager {
   }
 
   _setupMission15() {
-    // 2 Ambush squads (6 enemies total) safely placed on walkable Wargal Pass ledges
+    this.world.addMissionArrowRefill(-20, 18);
+    // 2 Ambush squads (6 enemies total) safely placed on walkable Wargal Pass floor
     this.bandits.spawnSquad([
       // Squad 1 (Lower Canyon Ledges)
       { name: 'Canyon Sniper', tag: 'squad1', isArcher: true, hp: 70, x: -12, z: 14, yaw: -0.9 },
-      { name: 'Ledge Ambusher', tag: 'squad1', isFlanker: true, hp: 65, x: -4, z: 5, yaw: -0.7, patrol: [new THREE.Vector3(-8, 0, 9), new THREE.Vector3(2, 0, 1)] },
+      { name: 'Ledge Ambusher', tag: 'squad1', isFlanker: true, hp: 65, x: -3, z: 5, yaw: -0.7, patrol: [new THREE.Vector3(-6, 0, 8), new THREE.Vector3(2, 0, 1)] },
       { name: 'Pass Skirmisher', tag: 'squad1', hp: 75, x: 5, z: -3, yaw: -0.8 },
       // Squad 2 (Upper Canyon Choke)
-      { name: 'Upper Bowman', tag: 'squad2', isArcher: true, hp: 70, x: 16, z: -11, yaw: -0.9 },
-      { name: 'Crag Flanker', tag: 'squad2', isFlanker: true, hp: 65, x: 23, z: -18, yaw: -0.8, patrol: [new THREE.Vector3(19, 0, -15), new THREE.Vector3(27, 0, -21)] },
+      { name: 'Upper Bowman', tag: 'squad2', isArcher: true, hp: 70, x: 17, z: -12, yaw: -0.9 },
+      { name: 'Crag Flanker', tag: 'squad2', isFlanker: true, hp: 65, x: 21, z: -19, yaw: -0.8, patrol: [new THREE.Vector3(18, 0, -16), new THREE.Vector3(26, 0, -22)] },
       { name: 'Ambush Leader', tag: 'squad2', hp: 110, x: 29, z: -24, yaw: -0.8 }
     ]);
   }
@@ -1294,6 +1322,7 @@ export class CampaignManager {
 
   _setupMission17() {
     this.state.chartStolen = false;
+    this.bandits.setSpawnGrace(3.5);
     this.state.chartTable = this.world.spawnSeaChartTable(41, -37);
     const exSafe = this.world.findSafeSpawn(13, -11, 2.2);
     this.state.extractPos = new THREE.Vector3(exSafe.x, getTerrainHeight(exSafe.x, exSafe.z), exSafe.z);
@@ -1326,24 +1355,24 @@ export class CampaignManager {
     const gp = this.state.gatePos;
     if (waveNum === 1) {
       this.bandits.spawnSquad([
-        { name: 'Siege Vanguard', startAlert: true, x: 6, z: 4, yaw: -0.9 },
-        { name: 'Gate Bowman', isArcher: true, startAlert: true, x: 12, z: -4, yaw: -0.8 },
-        { name: 'Courtyard Flanker', isFlanker: true, hp: 62, startAlert: true, fenceTarget: gp, x: -6, z: -6, yaw: -0.5 }
+        { name: 'Siege Vanguard', startAlert: true, alwaysAggro: true, x: -6, z: 10, yaw: -0.9 },
+        { name: 'Gate Bowman', isArcher: true, startAlert: true, alwaysAggro: true, x: 2, z: 4, yaw: -0.8 },
+        { name: 'Courtyard Flanker', isFlanker: true, hp: 62, startAlert: true, alwaysAggro: true, fenceTarget: gp, x: -12, z: 2, yaw: -0.5 }
       ]);
     } else if (waveNum === 2) {
       this.bandits.spawnSquad([
-        { name: 'Mounted Raider', isMounted: true, isArcher: true, startAlert: true, x: 16, z: -12, yaw: -0.9 },
-        { name: 'Gate Breacher', isFlanker: true, hp: 68, startAlert: true, fenceTarget: gp, x: 2, z: -8, yaw: -0.6 },
-        { name: 'Wall Sapper', isFlanker: true, hp: 68, startAlert: true, fenceTarget: gp, x: -16, z: -6, yaw: 0.2 },
-        { name: 'Siege Archer', isArcher: true, startAlert: true, x: 14, z: 4, yaw: -0.9 }
+        { name: 'Mounted Raider', isMounted: true, isArcher: true, startAlert: true, alwaysAggro: true, x: 6, z: -4, yaw: -0.9 },
+        { name: 'Gate Breacher', isFlanker: true, hp: 68, startAlert: true, alwaysAggro: true, fenceTarget: gp, x: -4, z: 0, yaw: -0.6 },
+        { name: 'Wall Sapper', isFlanker: true, hp: 68, startAlert: true, alwaysAggro: true, fenceTarget: gp, x: -18, z: 4, yaw: 0.2 },
+        { name: 'Siege Archer', isArcher: true, startAlert: true, alwaysAggro: true, x: 4, z: 8, yaw: -0.9 }
       ]);
     } else {
       this.bandits.spawnSquad([
-        { name: 'Commander Varek', tag: 'boss', isBoss: true, hp: 300, startAlert: true, x: 14, z: -10, yaw: -0.8 },
-        { name: 'Warband Outrider', isMounted: true, isArcher: true, startAlert: true, x: 22, z: -18, yaw: -0.9 },
-        { name: 'Gate Stormer', isFlanker: true, hp: 70, startAlert: true, fenceTarget: gp, x: -12, z: -10, yaw: 0.1 },
-        { name: 'Shadow Flanker', isFlanker: true, hp: 70, startAlert: true, fenceTarget: gp, x: 4, z: -12, yaw: -0.4 },
-        { name: 'Royal Turncoat Archer', isArcher: true, startAlert: true, x: 18, z: 2, yaw: -0.9 }
+        { name: 'Commander Varek', tag: 'boss', isBoss: true, hp: 300, startAlert: true, alwaysAggro: true, x: 4, z: -2, yaw: -0.8 },
+        { name: 'Warband Outrider', isMounted: true, isArcher: true, startAlert: true, alwaysAggro: true, x: 10, z: -8, yaw: -0.9 },
+        { name: 'Gate Stormer', isFlanker: true, hp: 70, startAlert: true, alwaysAggro: true, fenceTarget: gp, x: -14, z: 0, yaw: 0.1 },
+        { name: 'Shadow Flanker', isFlanker: true, hp: 70, startAlert: true, alwaysAggro: true, fenceTarget: gp, x: -2, z: -4, yaw: -0.4 },
+        { name: 'Royal Turncoat Archer', isArcher: true, startAlert: true, alwaysAggro: true, x: 8, z: 6, yaw: -0.9 }
       ]);
     }
   }
@@ -1383,6 +1412,7 @@ export class CampaignManager {
   }
 
   _setupMission20() {
+    this.bandits.setSpawnGrace(3.5);
     const lanternCoords = [
       [-20, 18],
       [-6, 10],
@@ -1503,10 +1533,11 @@ export class CampaignManager {
   }
 
   _setupMission24() {
+    this.bandits.setSpawnGrace(4.0);
     this.state.charters = this.world.spawnArchiveCharters(
       [
-        [14, -10],
-        [34, -30]
+        [15, -11],
+        [33, -29]
       ],
       (charter) => {
         const rem = this.state.charters.filter((c) => !c.collected).length;
@@ -1531,15 +1562,15 @@ export class CampaignManager {
     this.scene.add(this.extractionMarker);
 
     this.world.spawnCampTorches([
-      [6, -4],
+      [6, -6],
       [24, -20]
     ]);
 
     this.bandits.spawnSquad([
-      { name: 'Archive Door Guard', x: 4, z: -2, yaw: -1.2, patrol: [new THREE.Vector3(0, 0, 2), new THREE.Vector3(10, 0, -8)] },
-      { name: 'Vault Torch Watch', isLanternBearer: true, x: 18, z: -14, yaw: 2.2, patrol: [new THREE.Vector3(12, 0, -12), new THREE.Vector3(22, 0, -18)] },
+      { name: 'Archive Door Guard', x: 1, z: -4, yaw: -1.2, patrol: [new THREE.Vector3(-2, 0, 2), new THREE.Vector3(8, 0, -8)] },
+      { name: 'Vault Torch Watch', isLanternBearer: true, x: 18, z: -13, yaw: 2.2, patrol: [new THREE.Vector3(12, 0, -11), new THREE.Vector3(22, 0, -18)] },
       { name: 'Lower Archive Sentry', isArcher: true, x: 28, z: -24, yaw: -1.6, patrol: [new THREE.Vector3(25, 0, -22), new THREE.Vector3(33, 0, -26)] },
-      { name: 'Charter Keeper', x: 38, z: -32, yaw: 2.4 }
+      { name: 'Charter Keeper', x: 35, z: -35, yaw: 2.4 }
     ]);
   }
 
@@ -1569,18 +1600,18 @@ export class CampaignManager {
     const pB = this.state.signalPoints[1].pos;
     if (waveNum === 1) {
       this.bandits.spawnSquad([
-        { name: 'Icebreaker Raider', startAlert: true, fenceTarget: pA, hp: 65, x: -4, z: 6, yaw: 2.3 },
-        { name: 'Fjord Archer', isArcher: true, startAlert: true, hp: 65, x: 4, z: 2, yaw: 2.2 },
-        { name: 'Dock Flanker', isFlanker: true, startAlert: true, fenceTarget: pB, hp: 60, x: 12, z: -24, yaw: 1.5 },
-        { name: 'Pier Breacher', isFlanker: true, startAlert: true, fenceTarget: pA, hp: 62, x: 2, z: -16, yaw: 1.8 }
+        { name: 'Icebreaker Raider', startAlert: true, alwaysAggro: true, fenceTarget: pA, hp: 65, x: -2, z: 4, yaw: 2.3 },
+        { name: 'Fjord Archer', isArcher: true, startAlert: true, alwaysAggro: true, hp: 65, x: 4, z: 2, yaw: 2.2 },
+        { name: 'Dock Flanker', isFlanker: true, startAlert: true, alwaysAggro: true, fenceTarget: pB, hp: 60, x: 14, z: -24, yaw: 1.5 },
+        { name: 'Pier Breacher', isFlanker: true, startAlert: true, alwaysAggro: true, fenceTarget: pA, hp: 62, x: 4, z: -16, yaw: 1.8 }
       ]);
     } else {
       this.bandits.spawnSquad([
-        { name: 'Skandian Raid Leader', startAlert: true, hp: 130, fenceTarget: pB, x: -2, z: 4, yaw: 2.3 },
-        { name: 'Storm Outrider', isMounted: true, isArcher: true, startAlert: true, hp: 75, x: -8, z: 12, yaw: 2.3 },
-        { name: 'Alpha Signal Sapper', isFlanker: true, startAlert: true, fenceTarget: pA, hp: 65, x: 4, z: -18, yaw: 1.7 },
-        { name: 'Beta Signal Sapper', isFlanker: true, startAlert: true, fenceTarget: pB, hp: 65, x: 18, z: -32, yaw: 1.4 },
-        { name: 'Frost Bowman', isArcher: true, startAlert: true, hp: 70, x: 8, z: 0, yaw: 2.3 }
+        { name: 'Skandian Raid Leader', startAlert: true, alwaysAggro: true, hp: 130, fenceTarget: pB, x: 0, z: 2, yaw: 2.3 },
+        { name: 'Storm Outrider', isMounted: true, isArcher: true, startAlert: true, alwaysAggro: true, hp: 75, x: -6, z: 10, yaw: 2.3 },
+        { name: 'Alpha Signal Sapper', isFlanker: true, startAlert: true, alwaysAggro: true, fenceTarget: pA, hp: 65, x: 4, z: -18, yaw: 1.7 },
+        { name: 'Beta Signal Sapper', isFlanker: true, startAlert: true, alwaysAggro: true, fenceTarget: pB, hp: 65, x: 18, z: -32, yaw: 1.4 },
+        { name: 'Frost Bowman', isArcher: true, startAlert: true, alwaysAggro: true, hp: 70, x: 8, z: 0, yaw: 2.3 }
       ]);
     }
   }
@@ -1624,6 +1655,7 @@ export class CampaignManager {
   _setupMission28() {
     this.state.phase = 1;
     this.world.addMissionArrowRefill(-24, 24);
+    this.world.addMissionArrowRefill(6, -4);
     const keepSafe = this.world.findSafeSpawn(34, -30, 2.4);
     this.state.keepStepsPos = new THREE.Vector3(keepSafe.x, getTerrainHeight(keepSafe.x, keepSafe.z), keepSafe.z);
 
@@ -1635,12 +1667,12 @@ export class CampaignManager {
     this.extractionMarker.visible = false;
     this.scene.add(this.extractionMarker);
 
-    // Phase 1: Clear the Outer Gate
+    // Phase 1: Clear the Outer Gate (alwaysAggro so raiders never lose track behind courtyard walls)
     this.bandits.spawnSquad([
-      { name: 'Outer Gate Raider', startAlert: true, hp: 70, x: -12, z: 12, yaw: -0.9 },
-      { name: 'Outer Gate Bowman', isArcher: true, startAlert: true, hp: 65, x: -4, z: 6, yaw: -0.8 },
-      { name: 'Gatehouse Flanker', isFlanker: true, startAlert: true, hp: 62, x: -8, z: 2, yaw: -0.7 },
-      { name: 'Outer Gate Sergeant', startAlert: true, hp: 95, x: 2, z: -2, yaw: -0.9 }
+      { name: 'Outer Gate Raider', startAlert: true, alwaysAggro: true, hp: 70, x: -12, z: 12, yaw: -0.9 },
+      { name: 'Outer Gate Bowman', isArcher: true, startAlert: true, alwaysAggro: true, hp: 65, x: -4, z: 6, yaw: -0.8 },
+      { name: 'Gatehouse Flanker', isFlanker: true, startAlert: true, alwaysAggro: true, hp: 62, x: -8, z: 2, yaw: -0.7 },
+      { name: 'Outer Gate Sergeant', startAlert: true, alwaysAggro: true, hp: 95, x: 2, z: -2, yaw: -0.9 }
     ]);
   }
 
@@ -1680,9 +1712,9 @@ export class CampaignManager {
 
     const k = this.state.keepStepsPos;
     this.bandits.spawnSquad([
-      { name: 'Captain Thornwall', tag: 'boss', isBoss: true, hp: 380, startAlert: true, x: k.x + 2, z: k.z - 2, yaw: -0.8 },
-      { name: 'Thornwall Guard', isFlanker: true, hp: 75, startAlert: true, x: k.x - 5, z: k.z + 3, yaw: -0.7 },
-      { name: 'Keep Turncoat Archer', isArcher: true, hp: 75, startAlert: true, x: k.x + 6, z: k.z + 2, yaw: -0.9 }
+      { name: 'Captain Thornwall', tag: 'boss', isBoss: true, hp: 380, startAlert: true, alwaysAggro: true, x: k.x + 2, z: k.z - 2, yaw: -0.8 },
+      { name: 'Thornwall Guard', isFlanker: true, hp: 75, startAlert: true, alwaysAggro: true, x: k.x - 5, z: k.z + 3, yaw: -0.7 },
+      { name: 'Keep Turncoat Archer', isArcher: true, hp: 75, startAlert: true, alwaysAggro: true, x: k.x + 6, z: k.z + 2, yaw: -0.9 }
     ]);
   }
 
@@ -1789,15 +1821,30 @@ export class CampaignManager {
       }
     }
 
+    if (m.id === 5 && this.state.bridge && !this.state.ropeSevered && !this.state.bridge.dropped) {
+      const ropeAnchor = this.state.bridge.ropeGroundPos || this.state.bridge.ropePos;
+      if (playerPos.distanceTo(ropeAnchor) < 5.2) {
+        return { label: `[${interactKeyLabel}] Cut Bridge Support Rope`, action: 'cut_lookout_rope' };
+      }
+    }
+
     if (m.id === 7 && !this.state.wagonMarked && this.state.wagon) {
       if (playerPos.distanceTo(this.state.wagon.pos) < 6.5) {
         return { label: `[${interactKeyLabel}] Mark Wagon Ambush Point`, action: 'mark_wagon' };
       }
     }
 
-    if (m.id === 9 && this.state.bridge && !this.state.oilDelivered) {
-      if (playerPos.distanceTo(this.state.bridge.pos) < 7.8) {
+    if (m.id === 9 && this.state.bridge) {
+      if (!this.state.oilDelivered && playerPos.distanceTo(this.state.bridge.pos) < 8.5) {
         return { label: `[${interactKeyLabel}] Place & Ignite Oil Flasks on Bridge`, action: 'place_oil' };
+      }
+      if (this.state.oilDelivered && Array.isArray(this.state.bridge.ropes)) {
+        for (const rope of this.state.bridge.ropes) {
+          const rAnchor = rope.groundPos || rope.pos;
+          if (!rope.cut && playerPos.distanceTo(rAnchor) < 4.5) {
+            return { label: `[${interactKeyLabel}] Cut ${rope.label || 'Bridge Support Rope'}`, action: 'cut_bridge_rope', target: rope };
+          }
+        }
       }
     }
 
@@ -1931,6 +1978,20 @@ export class CampaignManager {
       this.sound.playPickup();
       this._complete('Ambush point marked in the dense fog! Redmont’s Rangers can intercept the stolen wagon at dawn.');
       return true;
+    }
+
+    if (prompt.action === 'cut_lookout_rope' && this.state.bridge) {
+      if (typeof this.state.bridge.severRope === 'function') {
+        this.sound.playPickup();
+        return this.state.bridge.severRope();
+      }
+    }
+
+    if (prompt.action === 'cut_bridge_rope' && prompt.target) {
+      if (typeof prompt.target.sever === 'function') {
+        this.sound.playPickup();
+        return prompt.target.sever();
+      }
     }
 
     if (prompt.action === 'place_oil') {
@@ -2087,6 +2148,7 @@ export class CampaignManager {
     const kSense = keyLabels.sense || 'Q';
     const kUse = keyLabels.interact || 'G';
 
+    this.state.elapsed = (this.state.elapsed || 0) + dt;
     this.state.peakVisibility = Math.max(this.state.peakVisibility || 0, currentVisPct);
 
     if (this.timerRemaining !== null) {
@@ -2189,7 +2251,11 @@ export class CampaignManager {
       ];
       waypoint = { pos: this.state.outpost.pos, label: "Baron's Outpost" };
     } else if (m.id === 5) {
-      const lanternsLeft = this.bandits.getAliveCount((b) => b.tag === 'lantern');
+      if (this.state.bridge && this.state.bridge.dropped) {
+        this.state.ropeSevered = true;
+      }
+      const aliveLanterns = this.bandits.getAliveBandits((b) => b.tag === 'lantern');
+      const lanternsLeft = aliveLanterns.length;
       if (lanternsLeft === 0 && this.state.ropeSevered) {
         this._complete('All lantern-bearers neutralized and the reinforcement bridge dropped cleanly!');
         return { objectives: [], waypoint: null };
@@ -2200,10 +2266,17 @@ export class CampaignManager {
       ];
       waypoint = !this.state.ropeSevered
         ? { pos: this.state.bridge.ropePos, label: 'Bridge Rope' }
-        : (() => {
-            const nl = this.bandits.getAliveBandits((b) => b.tag === 'lantern')[0];
-            return nl ? { pos: nl.pos, label: nl.name } : null;
-          })();
+        : aliveLanterns[0]
+        ? { pos: aliveLanterns[0].pos, label: aliveLanterns[0].name }
+        : null;
+      const targets5 = [];
+      if (!this.state.ropeSevered && this.state.bridge) {
+        targets5.push({ pos: this.state.bridge.ropePos, label: 'Bridge Rope' });
+      }
+      for (const nl of aliveLanterns.slice(0, 2)) {
+        targets5.push({ pos: nl.pos, label: nl.name });
+      }
+      return { objectives, waypoint, remainingTargets: targets5.slice(0, 2) };
     } else if (m.id === 6) {
       const boss = this.bandits.bandits.find((b) => b.isBoss);
       const flankersAlive = this.bandits.getAliveCount((b) => b.tag === 'flanker');
@@ -2229,7 +2302,16 @@ export class CampaignManager {
       ];
       waypoint = { pos: this.state.wagon.pos, label: 'Stolen Supply Wagon' };
     } else if (m.id === 8) {
-      const hornBlown = this.bandits.bandits.some((b) => b.alive && b.hornBlown);
+      const graceGuard = (this.state.elapsed || 0) < (this.state.hornGraceSeconds || 8.0) || this.bandits.isInSpawnGrace();
+      if (graceGuard) {
+        for (const b of this.bandits.bandits) {
+          if (b.tag === 'horn_scout') {
+            b.hornBlown = false;
+            b.hornTimer = 0;
+          }
+        }
+      }
+      const hornBlown = !graceGuard && this.bandits.bandits.some((b) => b.alive && b.hornBlown);
       if (hornBlown) {
         this._fail('An enemy scout blew their warning horn and alerted the border garrison!');
         return { objectives: [], waypoint: null };
@@ -2242,12 +2324,24 @@ export class CampaignManager {
       const nextScout = this.bandits.getAliveBandits()[0];
       objectives = [
         { text: `Silence border scouts: ${left} remaining (${4 - left}/4)`, done: left === 0 },
-        { text: 'Prevent warning horns (Saxe Knives only)', done: true }
+        {
+          text: this.bandits.isInSpawnGrace()
+            ? `Stealth Grace Window (${Math.ceil(this.bandits.spawnGraceTimer)}s) — move into cover`
+            : 'Prevent warning horns (Saxe Knives only)',
+          done: true
+        }
       ];
       waypoint = nextScout ? { pos: nextScout.pos, label: nextScout.name } : null;
     } else if (m.id === 9) {
+      if (this.state.bridge && Array.isArray(this.state.bridge.ropes)) {
+        this.state.ropesCut = this.state.bridge.ropes.filter((r) => r.cut).length;
+      }
       if (this.state.oilDelivered && this.state.ropesCut >= 2) {
-        if (player.pos.distanceTo(this.state.escapePos) < 8.0) {
+        if (this.state.bridge && !this.state.bridge.collapsed) {
+          this.state.bridge.collapsed = true;
+        }
+        if (this.extractionMarker) this.extractionMarker.visible = true;
+        if (this._anyRangerNear(player, partnerState, this.state.escapePos, 8.5)) {
           this._complete(`The wooden river bridge collapsed into flames behind you with ${Math.ceil(this.timerRemaining)}s left!`);
           return { objectives: [], waypoint: null };
         }
@@ -2261,7 +2355,7 @@ export class CampaignManager {
         waypoint = { pos: this.state.bridge.pos, label: 'River Bridge (Oil)' };
       } else if (this.state.ropesCut < 2) {
         const nextRope = this.state.bridge.ropes.find((r) => !r.cut);
-        waypoint = nextRope ? { pos: nextRope.pos, label: 'Support Rope' } : { pos: this.state.bridge.pos, label: 'Bridge' };
+        waypoint = nextRope ? { pos: nextRope.pos, label: nextRope.label || 'Support Rope' } : { pos: this.state.bridge.pos, label: 'Bridge' };
       } else {
         waypoint = { pos: this.state.escapePos, label: 'Treeline Escape' };
       }
@@ -2287,8 +2381,8 @@ export class CampaignManager {
       }
 
       // Automatic Wave Progression Failsafe: advances immediately when 0 living raiders remain!
-      const aliveList = this.bandits.getAliveBandits();
-      const alive = aliveList.length;
+      let aliveList = this.bandits.getAliveBandits();
+      let alive = aliveList.length;
       if (alive === 0) {
         if (this.state.wave === 1) {
           this.state.wave = 2;
@@ -2297,6 +2391,8 @@ export class CampaignManager {
             player.arrows += 12;
           }
           this.onFeed('Wave 1 cleared! Wave 2 raiders approaching — defend the rear fence!', 'gold');
+          aliveList = this.bandits.getAliveBandits();
+          alive = aliveList.length;
         } else {
           this._complete(`Border farmstead defended! Rear fence held at ${Math.round(this.state.fenceHp)}% integrity.`);
           return { objectives: [], waypoint: null };
@@ -2308,7 +2404,7 @@ export class CampaignManager {
         { text: `Defeat raiders (Wave ${this.state.wave}/2): ${alive} remaining`, done: false },
         { text: `Rear fence integrity: ${Math.round(this.state.fenceHp)}%`, done: this.state.fenceHp > 0 }
       ];
-      waypoint = threat ? { pos: threat.pos, label: threat.fenceTarget ? 'Fence Flanker!' : threat.name } : null;
+      waypoint = threat ? { pos: threat.pos, label: threat.fenceTarget ? 'Fence Flanker!' : threat.name } : { pos: this.state.fencePos, label: 'Rear Fence' };
     } else if (m.id === 12) {
       for (const tr of this.world.missionTraps) {
         if (tr.hidden && !tr.triggered && Math.hypot(player.pos.x - tr.x, player.pos.z - tr.z) < tr.r) {
@@ -2341,6 +2437,7 @@ export class CampaignManager {
       }
     } else if (m.id === 13) {
       const lit = this.state.signalBeacons.filter((b) => b.lit).length;
+      this.state.beaconsLit = lit;
       if (lit >= 3) {
         this._complete('All 3 coastal signal fires are blazing across the fjord — Redmont is warned!');
         return { objectives: [], waypoint: null };
@@ -2500,8 +2597,8 @@ export class CampaignManager {
         return { objectives: [], waypoint: null };
       }
 
-      const aliveList = this.bandits.getAliveBandits();
-      const alive = aliveList.length;
+      let aliveList = this.bandits.getAliveBandits();
+      let alive = aliveList.length;
       if (alive === 0) {
         if (this.state.wave < 3) {
           this.state.wave++;
@@ -2514,6 +2611,8 @@ export class CampaignManager {
               : `Wave ${this.state.wave}/3 raiders charging the outer approach!`,
             'gold'
           );
+          aliveList = this.bandits.getAliveBandits();
+          alive = aliveList.length;
         } else {
           this._complete(
             `Dawn of the Ranger! All 3 waves shattered and Castle Redmont stands at ${Math.round(this.state.gateHp)}% gate integrity!`
@@ -2527,7 +2626,9 @@ export class CampaignManager {
         { text: `Defend Castle Gate (Wave ${this.state.wave}/3): ${alive} remaining`, done: false },
         { text: `Castle Gate integrity: ${Math.round(this.state.gateHp)}%`, done: this.state.gateHp > 0 }
       ];
-      waypoint = threat ? { pos: threat.pos, label: threat.isBoss ? threat.name : threat.fenceTarget ? 'Gate Breacher!' : threat.name } : null;
+      waypoint = threat
+        ? { pos: threat.pos, label: threat.isBoss ? threat.name : threat.fenceTarget ? 'Gate Breacher!' : threat.name }
+        : { pos: this.state.gatePos, label: 'Castle Outer Gate' };
     } else if (m.id === 19) {
       if (player.senseActive && !this.state.senseUsed) this.state.senseUsed = true;
       for (const s of this.state.snares) {
@@ -2662,14 +2763,17 @@ export class CampaignManager {
         remainingTargets: waypoint ? [waypoint] : []
       };
     } else if (m.id === 24) {
-      if (this.bandits.alertsTriggered > 0) {
+      if (this.bandits.alertsTriggered > 0 && !this.bandits.isInSpawnGrace()) {
         this._fail('A fortress guard raised a full alarm inside the Vault of Ashes!');
         return { objectives: [], waypoint: null };
       }
       const remCharters = this.state.charters.filter((c) => !c.collected);
-      if (remCharters.length === 0 && this._anyRangerNear(player, partnerState, this.state.posternPos, 7.5)) {
-        this._complete('Both stolen royal charters recovered and you slipped out the postern gate with zero alarms!');
-        return { objectives: [], waypoint: null };
+      if (remCharters.length === 0) {
+        if (this.extractionMarker) this.extractionMarker.visible = true;
+        if (this._anyRangerNear(player, partnerState, this.state.posternPos, 7.5)) {
+          this._complete('Both stolen royal charters recovered and you slipped out the postern gate with zero alarms!');
+          return { objectives: [], waypoint: null };
+        }
       }
       objectives = [
         { text: `Collect stolen charters [${kUse}]: ${remCharters.length} remaining (${2 - remCharters.length}/2)`, done: remCharters.length === 0 },
@@ -2709,8 +2813,8 @@ export class CampaignManager {
       }
 
       this.state.waveTimer = Math.max(0, this.state.waveTimer - dt);
-      const aliveList = this.bandits.getAliveBandits();
-      const alive = aliveList.length;
+      let aliveList = this.bandits.getAliveBandits();
+      let alive = aliveList.length;
 
       // Auto-advance wave when 0 active targets remain OR when the short wave hold timer completes!
       if (alive === 0 || this.state.waveTimer <= 0) {
@@ -2720,6 +2824,8 @@ export class CampaignManager {
           this._spawnIcebreakerWave(2);
           player.arrows = Math.min(36, player.arrows + 14);
           this.onFeed('Wave 1 held! Wave 2 raiders advancing on Alpha & Beta signal points!', 'gold');
+          aliveList = this.bandits.getAliveBandits();
+          alive = aliveList.length;
         } else {
           this._complete(
             `Icebreaker Watch complete! Both dockside signal points held (Alpha ${Math.round(this.state.signalPoints[0].hp)}% · Beta ${Math.round(this.state.signalPoints[1].hp)}%).`
@@ -2919,6 +3025,19 @@ export class CampaignManager {
           waypoint,
           remainingTargets: p2Alive.slice(0, 2).map((b) => ({ pos: b.pos, label: b.name }))
         };
+      }
+    }
+
+    // Universal mission objective & marker guardrail: active missions never render empty objectives or drop markers
+    if (!this.state.finished) {
+      if (objectives.length === 0) {
+        objectives = [{ text: `Complete ${m.title}`, done: false }];
+      }
+      if (!waypoint) {
+        const fallbackEnemy = this.bandits.getAliveBandits()[0];
+        waypoint = fallbackEnemy
+          ? { pos: fallbackEnemy.pos, label: fallbackEnemy.name }
+          : { pos: new THREE.Vector3(LANDMARKS.camp.x, getTerrainHeight(LANDMARKS.camp.x, LANDMARKS.camp.z), LANDMARKS.camp.z), label: m.title };
       }
     }
 
