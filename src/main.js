@@ -21,6 +21,7 @@ import {
   formatPlayersDisplay
 } from './certificate.js';
 import { BadgeManager, BADGE_CATALOG } from './badges.js';
+import { ShopManager, SHOP_ITEMS, DAILY_STIPEND_AMOUNT } from './shop.js';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
@@ -34,8 +35,11 @@ const playerNamePill = document.getElementById('player-name-pill');
 const btnSingleplayer = document.getElementById('btn-singleplayer');
 const btnMultiplayer = document.getElementById('btn-multiplayer');
 const btnMainMaps = document.getElementById('btn-main-maps');
+const btnMainShop = document.getElementById('btn-main-shop');
+const mainCoinPill = document.getElementById('main-coin-pill');
 const btnMainBadges = document.getElementById('btn-main-badges');
 const btnMainControls = document.getElementById('btn-main-controls');
+const campaignShopBtn = document.getElementById('campaign-shop-btn');
 const campaignBadgesBtn = document.getElementById('campaign-badges-btn');
 
 const mapScreen = document.getElementById('map-screen');
@@ -114,8 +118,17 @@ const endScreen = document.getElementById('end-screen');
 const endCertificateBtn = document.getElementById('end-certificate-btn');
 const nextMissionBtn = document.getElementById('next-mission-btn');
 const restartBtn = document.getElementById('restart-btn');
+const endShopBtn = document.getElementById('end-shop-btn');
 const campaignBtn = document.getElementById('campaign-btn');
 const endMainMenuBtn = document.getElementById('end-main-menu-btn');
+
+const shopScreen = document.getElementById('shop-screen');
+const shopBalancePill = document.getElementById('shop-balance-pill');
+const shopBackBtn = document.getElementById('shop-back-btn');
+const shopStipendBtn = document.getElementById('shop-stipend-btn');
+const shopLoadoutSummary = document.getElementById('shop-loadout-summary');
+const shopStatusEl = document.getElementById('shop-status');
+const shopGridEl = document.getElementById('shop-grid');
 
 const certificateScreen = document.getElementById('certificate-screen');
 const certSubtitleKicker = document.getElementById('cert-subtitle-kicker');
@@ -191,6 +204,7 @@ const coverLabelEl = document.getElementById('cover-label');
 
 const timeBadge = document.getElementById('time-badge');
 const banditCountEl = document.getElementById('bandit-count');
+const hudCoinBadge = document.getElementById('hud-coin-badge');
 const windArrowSvg = document.getElementById('wind-arrow-svg');
 const windSpeedEl = document.getElementById('wind-speed');
 
@@ -222,6 +236,7 @@ const badgeStance = document.getElementById('badge-stance');
 const badgeHood = document.getElementById('badge-hood');
 const badgeSense = document.getElementById('badge-sense');
 const badgeHorse = document.getElementById('badge-horse');
+const badgeSupplies = document.getElementById('badge-supplies');
 
 const healthFill = document.getElementById('health-fill');
 const healthVal = document.getElementById('health-val');
@@ -233,6 +248,7 @@ const knifeCountEl = document.getElementById('knife-count');
 const endKicker = document.getElementById('end-kicker');
 const endTitle = document.getElementById('end-title');
 const oakleafAwardEl = document.getElementById('oakleaf-award');
+const coinRewardBannerEl = document.getElementById('coin-reward-banner');
 const unlockBanner = document.getElementById('unlock-banner');
 const endDesc = document.getElementById('end-desc');
 const endStats = document.getElementById('end-stats');
@@ -265,6 +281,7 @@ const textures = createTextures();
 const sound = new SoundEngine();
 const controls = new ControlsManager();
 const badges = new BadgeManager();
+const shop = new ShopManager();
 const world = new ForestWorld(scene, textures);
 const will = createWillModel(textures);
 scene.add(will.root);
@@ -277,6 +294,7 @@ let gameState = 'MAIN_MENU';
 let controlsReturnState = 'MAIN_MENU';
 let mapReturnState = 'MAIN_MENU';
 let badgesReturnState = 'MAIN_MENU';
+let shopReturnState = 'MAIN_MENU';
 let selectedMapId = 'forest';
 let overrideMissionMap = false;
 let listeningAction = null;
@@ -406,6 +424,11 @@ const player = {
   weapon: 'bow',
   arrows: 20,
   knives: 5,
+  healingDraughts: 0,
+  draughtsUsedThisRun: 0,
+  staminaTonicActive: false,
+  startArrowsWithShop: 20,
+  startKnivesWithShop: 5,
   drawing: false,
   drawTime: 0,
   rightAiming: false,
@@ -481,6 +504,15 @@ function onPlayerDamage(amount, attackerName) {
   damageFlash.style.opacity = '1';
   damageFlashTimer = 0.24;
 
+  // Auto-consume a carried Healing Draught from the Ranger Shop when health drops below 45% (or lethal hit!)
+  if (player.hp <= 45 && player.healingDraughts > 0) {
+    player.healingDraughts--;
+    player.draughtsUsedThisRun = (player.draughtsUsedThisRun || 0) + 1;
+    player.hp = Math.min(player.maxHp, Math.max(1, player.hp) + 45);
+    sound.playPickup();
+    pushFeed(`Drank Healing Draught (+45 HP · ${player.healingDraughts} left)!`, 'gold');
+  }
+
   if (player.hp <= 0) {
     player.alive = false;
     onMissionFail(
@@ -537,6 +569,110 @@ function hideAllOverlays() {
   endScreen.classList.add('hidden');
   if (certificateScreen) certificateScreen.classList.add('hidden');
   if (badgesScreen) badgesScreen.classList.add('hidden');
+  if (shopScreen) shopScreen.classList.add('hidden');
+}
+
+function updateShopBalanceUI() {
+  const coins = shop.getBalance();
+  if (mainCoinPill) mainCoinPill.textContent = `🪙 ${coins} Marks`;
+  if (hudCoinBadge) hudCoinBadge.textContent = `🪙 ${coins} Marks`;
+  if (shopBalancePill) shopBalancePill.textContent = `🪙 ${coins} Ranger Marks`;
+  if (campaignShopBtn) campaignShopBtn.textContent = `Shop (🪙 ${coins})`;
+}
+
+function setShopStatus(msg, isError = false) {
+  if (!shopStatusEl) return;
+  if (!msg) {
+    shopStatusEl.classList.add('hidden');
+    shopStatusEl.textContent = '';
+    shopStatusEl.classList.remove('error');
+    return;
+  }
+  shopStatusEl.textContent = msg;
+  shopStatusEl.classList.remove('hidden');
+  shopStatusEl.classList.toggle('error', Boolean(isError));
+}
+
+function renderShopScreen() {
+  updateShopBalanceUI();
+  const coins = shop.getBalance();
+  const inv = shop.getInventory();
+
+  if (shopStipendBtn) {
+    const canClaim = shop.canClaimDailyStipend();
+    shopStipendBtn.disabled = !canClaim;
+    shopStipendBtn.textContent = canClaim
+      ? `Claim Daily Stipend (+${DAILY_STIPEND_AMOUNT} Marks)`
+      : '✓ Daily Stipend Claimed Today';
+  }
+
+  if (shopLoadoutSummary) {
+    const chips = [
+      { label: `Quiver Lv.${inv.quiverLevel}/3 (+${inv.quiverLevel * 10} perm)`, active: inv.quiverLevel > 0 },
+      { label: `Arrows Reserve: +${inv.bonusArrows}`, active: inv.bonusArrows > 0 },
+      { label: `Knives Reserve: +${inv.bonusKnives}`, active: inv.bonusKnives > 0 },
+      { label: `Healing Draughts: ${inv.healingDraughts}`, active: inv.healingDraughts > 0 },
+      { label: `Stamina Tonics: ${inv.staminaTonics}`, active: inv.staminaTonics > 0 }
+    ];
+    shopLoadoutSummary.innerHTML =
+      '<strong>Carried into Missions:</strong> ' +
+      chips.map((c) => `<span class="shop-loadout-chip${c.active ? ' active' : ''}">${c.label}</span>`).join('');
+  }
+
+  if (!shopGridEl) return;
+  shopGridEl.innerHTML = '';
+
+  for (const item of SHOP_ITEMS) {
+    const price = shop.getItemPrice(item);
+    const atCap = shop.isItemAtCap(item);
+    const canAfford = coins >= price;
+    const ownedLabel = shop.getItemOwnedLabel(item);
+
+    const card = document.createElement('div');
+    card.className = `shop-item-card${atCap ? ' maxed' : ''}`;
+    card.dataset.itemId = item.id;
+
+    const btnLabel = atCap ? 'Maxed' : canAfford ? `Buy · 🪙 ${price}` : `Need 🪙 ${price}`;
+    card.innerHTML = `
+      <div class="shop-item-head">
+        <div class="shop-item-icon">${item.icon}</div>
+        <div class="shop-item-titles">
+          <span class="shop-item-cat">${item.category}</span>
+          <span class="shop-item-name">${item.title}</span>
+          <span class="shop-item-sub">${item.subtitle}</span>
+        </div>
+      </div>
+      <p class="shop-item-desc">${item.description}</p>
+      <div class="shop-item-foot">
+        <span class="shop-owned-tag">${ownedLabel}</span>
+        <button type="button" class="shop-buy-btn"${atCap || !canAfford ? ' disabled' : ''}>${btnLabel}</button>
+      </div>
+    `;
+
+    const buyBtn = card.querySelector('.shop-buy-btn');
+    if (buyBtn) {
+      buyBtn.addEventListener('click', () => {
+        sound.init();
+        const res = shop.purchaseItem(item.id);
+        if (res.ok) {
+          sound.playPickup();
+          setShopStatus(res.message, false);
+        } else {
+          setShopStatus(res.message, true);
+        }
+        renderShopScreen();
+      });
+    }
+    shopGridEl.appendChild(card);
+  }
+}
+
+function openShopScreen(returnTo = 'MAIN_MENU') {
+  shopReturnState = returnTo;
+  setShopStatus('');
+  hideAllOverlays();
+  if (shopScreen) shopScreen.classList.remove('hidden');
+  renderShopScreen();
 }
 
 function updateBadgeCountLabels() {
@@ -1185,7 +1321,15 @@ function buildCompletionCertificateData(mission, earnedOakleaf, playersOverride 
   return baseData;
 }
 
-function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, completionPlayers = null, isCoopRun = null) {
+function showEndBanner(
+  victory,
+  mission,
+  summaryText,
+  earnedOakleaf = false,
+  completionPlayers = null,
+  isCoopRun = null,
+  coinReward = null
+) {
   clearMapWatchdog();
   clearAllInputState();
   gameState = 'ENDED';
@@ -1219,6 +1363,16 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, com
     oakleafAwardEl.classList.remove('hidden');
   } else {
     oakleafAwardEl.classList.add('hidden');
+  }
+
+  if (coinRewardBannerEl) {
+    if (victory && coinReward && coinReward.total > 0) {
+      const parts = (coinReward.breakdown || []).map((b) => `${b.label} +${b.amount}`).join(' · ');
+      coinRewardBannerEl.textContent = `🪙 +${coinReward.total} Ranger Marks Earned! (${parts}) · Balance: ${coinReward.balance}`;
+      coinRewardBannerEl.classList.remove('hidden');
+    } else {
+      coinRewardBannerEl.classList.add('hidden');
+    }
   }
 
   if (endCertificateBtn) {
@@ -1291,6 +1445,24 @@ function showEndBanner(victory, mission, summaryText, earnedOakleaf = false, com
 function onMissionComplete(mission, summaryText) {
   const earnedOakleaf = campaign.evaluateBonusObjective(stats);
   campaign.markCompleted(mission.id, earnedOakleaf);
+  const knivesSpent = Math.max(0, (player.startKnivesWithShop || 0) - (player.knives || 0));
+  shop.consumeMissionSuppliesOnVictory({
+    mission,
+    arrowsFired: campaign.state ? campaign.state.arrowsFired || 0 : 0,
+    knivesSpent,
+    draughtsUsed: player.draughtsUsedThisRun || 0,
+    tonicActive: Boolean(player.staminaTonicActive)
+  });
+  const coinReward = shop.awardMissionReward({
+    mission,
+    mapId: world.mapId,
+    headshots: stats.headshots,
+    alerts: bandits.alertsTriggered || 0,
+    peakVisibility: campaign.state ? campaign.state.peakVisibility || 0 : 0,
+    earnedOakleaf
+  });
+  updateShopBalanceUI();
+
   const isCoopRun = coop.isCoop();
   const players = isCoopRun ? [localPlayerName, coop.getPartnerName()] : [localPlayerName];
   if (coop.isHost()) {
@@ -1304,7 +1476,7 @@ function onMissionComplete(mission, summaryText) {
       isCoop: true
     });
   }
-  showEndBanner(true, mission, summaryText, earnedOakleaf, players, isCoopRun);
+  showEndBanner(true, mission, summaryText, earnedOakleaf, players, isCoopRun, coinReward);
 }
 
 function onMissionFail(mission, reasonText) {
@@ -1407,9 +1579,29 @@ const coop = new CoopManager(scene, textures, {
   },
   onRemoteMissionEnd(msg) {
     const m = MISSIONS.find((x) => x.id === msg.missionId) || campaign.activeMission;
-    if (msg.victory) campaign.markCompleted(m.id, Boolean(msg.earnedOakleaf));
+    let coinReward = null;
+    if (msg.victory) {
+      campaign.markCompleted(m.id, Boolean(msg.earnedOakleaf));
+      const knivesSpent = Math.max(0, (player.startKnivesWithShop || 0) - (player.knives || 0));
+      shop.consumeMissionSuppliesOnVictory({
+        mission: m,
+        arrowsFired: stats.shotsFired || 0,
+        knivesSpent,
+        draughtsUsed: player.draughtsUsedThisRun || 0,
+        tonicActive: Boolean(player.staminaTonicActive)
+      });
+      coinReward = shop.awardMissionReward({
+        mission: m,
+        mapId: world.mapId,
+        headshots: stats.headshots,
+        alerts: bandits.alertsTriggered || 0,
+        peakVisibility: 0,
+        earnedOakleaf: Boolean(msg.earnedOakleaf)
+      });
+      updateShopBalanceUI();
+    }
     const players = Array.isArray(msg.players) && msg.players.length > 0 ? msg.players : [coop.getPartnerName(), localPlayerName];
-    showEndBanner(Boolean(msg.victory), m, msg.summaryText || '', Boolean(msg.earnedOakleaf), players, true);
+    showEndBanner(Boolean(msg.victory), m, msg.summaryText || '', Boolean(msg.earnedOakleaf), players, true, coinReward);
   },
   onWorldSync(msg) {
     if (!coop.isGuest()) return;
@@ -1733,6 +1925,10 @@ function launchMission(index, fromRemote = false, forcedMapId = null) {
   selectedMissionIndex = index;
   mapBadgeEl.textContent = getMapMeta(world.mapId).name;
 
+  // Apply purchased Ranger Shop reserves & permanent upgrades on mission start and respawn
+  const shopLoadout = shop.applyMissionLoadout(m, player);
+  updateShopBalanceUI();
+
   if (coop.isGuest()) {
     const gSafe = world.findSafeSpawn(player.pos.x + 2.6, player.pos.z + 1.6, 0.7);
     player.pos.set(gSafe.x, getTerrainHeight(gSafe.x, gSafe.z), gSafe.z);
@@ -1770,6 +1966,9 @@ function launchMission(index, fromRemote = false, forcedMapId = null) {
   }
 
   pushFeed(`${m.code}: ${m.title} · ${getMapMeta(world.mapId).name}${coop.isCoop() ? ' (Co-op)' : ''}`, 'gold');
+  if (shopLoadout && shopLoadout.summaryText) {
+    pushFeed(`Ranger Shop Equipped: ${shopLoadout.summaryText}`, 'sense');
+  }
 }
 
 // --- Weapon & Action Helpers ---
@@ -1937,10 +2136,11 @@ function tryInteract() {
     return;
   }
 
+  const maxArrowCap = shop.getMaxArrowCap(campaign.activeMission);
   for (const ref of world.arrowRefills) {
     if (player.pos.distanceTo(ref.pos) < 3.4) {
-      if (player.arrows < 30) {
-        player.arrows = Math.min(36, player.arrows + 14);
+      if (player.arrows < maxArrowCap - 4) {
+        player.arrows = Math.min(maxArrowCap, player.arrows + 14);
         sound.playPickup();
         updateWeaponUI();
         pushFeed('Quiver Refilled (+14 Arrows)', 'gold');
@@ -2048,6 +2248,60 @@ if (certMenuBtn) {
 
 if (btnMainBadges) {
   btnMainBadges.addEventListener('click', () => openBadgesGallery('MAIN_MENU'));
+}
+
+if (btnMainShop) {
+  btnMainShop.addEventListener('click', () => {
+    sound.init();
+    openShopScreen('MAIN_MENU');
+  });
+}
+
+if (mainCoinPill) {
+  mainCoinPill.addEventListener('click', () => {
+    sound.init();
+    openShopScreen('MAIN_MENU');
+  });
+}
+
+if (campaignShopBtn) {
+  campaignShopBtn.addEventListener('click', () => {
+    sound.init();
+    openShopScreen('CAMPAIGN_MAP');
+  });
+}
+
+if (endShopBtn) {
+  endShopBtn.addEventListener('click', () => {
+    sound.init();
+    openShopScreen('ENDED');
+  });
+}
+
+if (shopBackBtn) {
+  shopBackBtn.addEventListener('click', () => {
+    if (shopReturnState === 'CAMPAIGN_MAP') openCampaignMenu();
+    else if (shopReturnState === 'ENDED') {
+      hideAllOverlays();
+      endScreen.classList.remove('hidden');
+    } else {
+      showMainMenu();
+    }
+  });
+}
+
+if (shopStipendBtn) {
+  shopStipendBtn.addEventListener('click', () => {
+    sound.init();
+    const res = shop.claimDailyStipend();
+    if (res.ok) {
+      sound.playPickup();
+      setShopStatus(res.message, false);
+    } else {
+      setShopStatus(res.message, true);
+    }
+    renderShopScreen();
+  });
 }
 
 if (campaignBadgesBtn) {
@@ -2656,9 +2910,10 @@ function updatePlayer(dt) {
   if (keys['KeyL']) camState.yaw -= dt * 1.8;
 
   const isFinalEp = Boolean(campaign.activeMission && campaign.activeMission.isFinalEpisode);
+  const tonicDrainMult = player.staminaTonicActive ? 0.65 : 1.0;
   if (player.drawing) {
     player.drawTime = Math.min(1.2, player.drawTime + dt);
-    const drawDrain = (player.drawTime > 0.8 ? 16 : 9) * (isFinalEp ? 0.5 : 1.0);
+    const drawDrain = (player.drawTime > 0.8 ? 16 : 9) * (isFinalEp ? 0.5 : 1.0) * tonicDrainMult;
     stamina.drain(dt * drawDrain);
     if (!stamina.canUse()) {
       const power = Math.min(1, 0.25 + player.drawTime / 0.85);
@@ -2702,7 +2957,7 @@ function updatePlayer(dt) {
       const canSprint = wantsSprint && !player.crouched && !player.drawing && stamina.canUse();
       player.sprinting = canSprint;
       if (canSprint) {
-        stamina.drain(dt * 19);
+        stamina.drain(dt * 19 * tonicDrainMult);
         targetSpeed = 8.4;
       } else if (player.crouched) {
         targetSpeed = 3.1;
@@ -2771,7 +3026,8 @@ function updatePlayer(dt) {
     }
   }
 
-  stamina.update(isFinalEp ? dt * 1.9 : dt);
+  const tonicRegenMult = player.staminaTonicActive ? 1.55 : 1.0;
+  stamina.update((isFinalEp ? dt * 1.9 : dt) * tonicRegenMult);
 
   const regenDelay = isFinalEp ? 2.5 : 7.5;
   const regenRate = isFinalEp ? 12.0 : 2.8;
@@ -3198,6 +3454,17 @@ function updateHUD(stealthInfo, missionInfo) {
 
   timeBadge.textContent = world.getTimeLabel();
   banditCountEl.textContent = `Hostiles: ${bandits.getAliveCount()}`;
+  if (badgeSupplies) {
+    const supParts = [];
+    if (player.healingDraughts > 0) supParts.push(`🧪 ${player.healingDraughts}`);
+    if (player.staminaTonicActive) supParts.push('🍃 Tonic');
+    if (supParts.length > 0) {
+      badgeSupplies.textContent = supParts.join(' · ');
+      badgeSupplies.classList.remove('hidden');
+    } else {
+      badgeSupplies.classList.add('hidden');
+    }
+  }
   arrowCountEl.textContent = String(player.arrows);
   knifeCountEl.textContent = String(player.knives);
 
@@ -3222,7 +3489,7 @@ function updateHUD(stealthInfo, missionInfo) {
   } else if (!player.mounted) {
     if (weapons.findNearestRetrievableKnife(player.pos, 3.6)) {
       promptMsg = `[${kInteract}] Retrieve Saxe Knife`;
-    } else if (player.arrows < 30 && world.arrowRefills.some((r) => player.pos.distanceTo(r.pos) < 3.4)) {
+    } else if (player.arrows < shop.getMaxArrowCap(campaign.activeMission) - 4 && world.arrowRefills.some((r) => player.pos.distanceTo(r.pos) < 3.4)) {
       promptMsg = `[${kInteract}] Refill Arrows (+14)`;
     } else if (distTug < 3.8) {
       promptMsg = `[${kMount}] Mount Tug`;
@@ -3246,6 +3513,7 @@ function updateHUD(stealthInfo, missionInfo) {
 selectedMissionIndex = Math.min(campaign.lastMissionIndex, campaign.unlockedCount - 1);
 badges.reconcileFromCampaign(campaign, MISSIONS);
 updateBadgeCountLabels();
+updateShopBalanceUI();
 setLocalPlayerName(localPlayerName);
 applyQualitySettings(displaySettings.quality);
 syncTouchControlsVisibility();

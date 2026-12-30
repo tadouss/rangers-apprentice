@@ -21,6 +21,13 @@ import {
   getVariantMeta,
   buildCertificateSummaryText
 } from '../src/certificate.js';
+import {
+  ShopManager,
+  SHOP_ITEMS,
+  SHOP_STORAGE_KEY,
+  DEFAULT_STARTING_COINS,
+  DAILY_STIPEND_AMOUNT
+} from '../src/shop.js';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(msg || 'Assertion failed');
@@ -611,6 +618,152 @@ export async function runAllTests({ worldSource = '' } = {}) {
       assertEqual(rig.completions.length, before + 1, 'F9 / Pause skip forceCompleteMission must invoke completion listener');
       assertEqual(rig.campaign.state.finished, true, 'forceCompleteMission marks mission finished');
     }
+  });
+
+  // =========================================================================
+  // 6. Ranger Shop: Coin Rewards, Purchases, Mission Loadout & Persistence
+  // =========================================================================
+  const makeMemoryStorage = () => {
+    const map = new Map();
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k)
+    };
+  };
+
+  test('Ranger Shop awards mission, stealth/headshot, first map/finale, repeat-clear, and daily stipend coins', () => {
+    const storage = makeMemoryStorage();
+    const shop = new ShopManager(storage);
+    assertEqual(shop.getBalance(), DEFAULT_STARTING_COINS, 'Initial starting Ranger Marks balance');
+
+    // First-time mission clear + Ghost stealth + 2 headshots + Oakleaf + First Map clear
+    const m1 = MISSIONS[0];
+    const r1 = shop.awardMissionReward({
+      mission: m1,
+      mapId: 'forest',
+      headshots: 2,
+      alerts: 0,
+      peakVisibility: 45,
+      earnedOakleaf: true
+    });
+    // 35 (mission) + 15 (ghost) + 8 (2 headshots) + 10 (oakleaf) + 40 (first map) = 108
+    assertEqual(r1.total, 108, 'First mission clear reward total');
+    assertEqual(shop.getBalance(), DEFAULT_STARTING_COINS + 108, 'Balance after first clear');
+
+    // Repeat clear of same mission on same map still awards repeat-clear Marks without double-counting first map bonus
+    const rRepeat = shop.awardMissionReward({
+      mission: m1,
+      mapId: 'forest',
+      headshots: 1,
+      alerts: 1,
+      peakVisibility: 100,
+      earnedOakleaf: false
+    });
+    // 20 (repeat) + 4 (1 headshot) = 24
+    assertEqual(rRepeat.total, 24, 'Repeat mission clear reward total');
+
+    // First-time Final Episode clear awards base 100 + first castle map 40 + first finale 120 = 260
+    const mFinal = MISSIONS[FINAL_EPISODE_INDEX];
+    const rFinal = shop.awardMissionReward({
+      mission: mFinal,
+      mapId: 'castle',
+      headshots: 0,
+      alerts: 1,
+      peakVisibility: 100,
+      earnedOakleaf: false
+    });
+    assertEqual(rFinal.total, 260, 'First Final Episode clear reward total');
+
+    // Daily stipend claims once per day, blocks same-day repeat, and allows next day
+    assertEqual(shop.canClaimDailyStipend('2026-12-30'), true, 'Daily stipend initially claimable');
+    const s1 = shop.claimDailyStipend('2026-12-30');
+    assertEqual(s1.ok, true, 'First stipend claim succeeds');
+    assertEqual(s1.amount, DAILY_STIPEND_AMOUNT, 'Stipend awards exact daily amount');
+    const sDup = shop.claimDailyStipend('2026-12-30');
+    assertEqual(sDup.ok, false, 'Second same-day stipend claim rejected');
+    assertEqual(shop.canClaimDailyStipend('2026-12-31'), true, 'Next day stipend becomes claimable');
+  });
+
+  test('Ranger Shop deducts coins on purchase, blocks insufficient funds, persists to localStorage, and equips missions', () => {
+    const storage = makeMemoryStorage();
+    const shop = new ShopManager(storage);
+    assert(SHOP_ITEMS.length >= 6, 'Shop exposes arrow, knife, and field supply packs');
+
+    // Starting with 50 Marks: cannot afford 80-Mark Reinforced Quiver yet
+    const failRes = shop.purchaseItem('quiver_upgrade');
+    assertEqual(failRes.ok, false, 'Purchase must fail when funds are insufficient');
+    assertEqual(failRes.reason, 'insufficient_funds', 'Failure reason must be insufficient_funds');
+    assertEqual(shop.getBalance(), DEFAULT_STARTING_COINS, 'Failed purchase must not deduct coins');
+
+    // Claim daily stipend (+60 -> 110 Marks) and buy Arrow Bundle (30), Knife Pack (35), Healing Draught (40)
+    shop.claimDailyStipend('2026-12-30');
+    assertEqual(shop.getBalance(), 110, 'Balance after daily stipend');
+
+    const buyArrows = shop.purchaseItem('arrows_15');
+    assertEqual(buyArrows.ok, true, 'Arrow bundle purchase succeeds');
+    assertEqual(shop.getBalance(), 80, 'Balance deducted by 30 Marks');
+
+    const buyKnives = shop.purchaseItem('knives_5');
+    assertEqual(buyKnives.ok, true, 'Knife pack purchase succeeds');
+    assertEqual(shop.getBalance(), 45, 'Balance deducted by 35 Marks');
+
+    const buyDraught = shop.purchaseItem('healing_draught');
+    assertEqual(buyDraught.ok, true, 'Healing draught purchase succeeds');
+    assertEqual(shop.getBalance(), 5, 'Balance deducted by 40 Marks');
+
+    // Add coins and buy permanent Quiver Upgrade (80) + Stamina Tonic (35)
+    shop.addCoins(120);
+    assertEqual(shop.purchaseItem('quiver_upgrade').ok, true, 'Permanent quiver upgrade succeeds');
+    assertEqual(shop.purchaseItem('stamina_tonic').ok, true, 'Stamina tonic purchase succeeds');
+    const finalBal = shop.getBalance();
+    assertEqual(finalBal, 10, 'Exact balance after upgrades');
+
+    // Verify localStorage persistence by reloading a brand new ShopManager instance
+    assert(storage.getItem(SHOP_STORAGE_KEY), 'Shop state persisted under SHOP_STORAGE_KEY');
+    const reloaded = new ShopManager(storage);
+    assertEqual(reloaded.getBalance(), finalBal, 'Reloaded balance matches saved balance');
+    assertDeepEqual(reloaded.getInventory(), {
+      bonusArrows: 15,
+      quiverLevel: 1,
+      bonusKnives: 5,
+      healingDraughts: 1,
+      staminaTonics: 1
+    }, 'Reloaded inventory matches purchased supplies');
+    assertEqual(reloaded.canClaimDailyStipend('2026-12-30'), false, 'Daily stipend date persisted across reload');
+
+    // Verify mission loadout application on normal mission & respawn
+    const player1 = { arrows: 18, knives: 5 };
+    const load1 = reloaded.applyMissionLoadout(MISSIONS[0], player1);
+    assertEqual(load1.arrowsAdded, 25, 'Normal mission gets +10 perm quiver + 15 reserve arrows');
+    assertEqual(player1.arrows, 43, 'Player starting arrows include shop reserves');
+    assertEqual(player1.knives, 10, 'Player starting knives include shop reserve');
+    assertEqual(player1.healingDraughts, 1, 'Player receives carried Healing Draught');
+    assertEqual(player1.staminaTonicActive, true, 'Player receives active Stamina Tonic');
+
+    // Verify Mission 8 (knifeOnly) keeps arrows at 0 while still applying knives & field supplies
+    const player8 = { arrows: 0, knives: 7 };
+    const load8 = reloaded.applyMissionLoadout(MISSIONS[7], player8);
+    assertEqual(load8.arrowsAdded, 0, 'Mission 8 knifeOnly keeps arrows at 0');
+    assertEqual(player8.arrows, 0, 'Mission 8 player arrows remain 0');
+    assertEqual(player8.knives, 12, 'Mission 8 still applies purchased knife pack');
+    assertEqual(player8.healingDraughts, 1, 'Mission 8 still applies Healing Draught');
+
+    // Verify victory supply consumption spends used consumables while keeping permanent quiver upgrade
+    reloaded.consumeMissionSuppliesOnVictory({
+      mission: MISSIONS[0],
+      arrowsFired: 10,
+      knivesSpent: 2,
+      draughtsUsed: 1,
+      tonicActive: true
+    });
+    assertDeepEqual(reloaded.getInventory(), {
+      bonusArrows: 5,
+      quiverLevel: 1,
+      bonusKnives: 3,
+      healingDraughts: 0,
+      staminaTonics: 0
+    }, 'Victory consumes used reserves while preserving permanent quiver upgrade');
   });
 
   const results = [];

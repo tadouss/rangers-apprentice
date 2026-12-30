@@ -115,6 +115,8 @@
             <span class="dot">·</span>
             <span id="bandit-count">Hostiles: 3</span>
             <span class="dot">·</span>
+            <span id="hud-coin-badge" class="hud-coin-badge" title="Ranger Marks balance">🪙 50 Marks</span>
+            <span class="dot">·</span>
             <span id="wind-badge" title="Wind affects arrow flight">
               <svg id="wind-arrow-svg" viewBox="0 0 24 24" width="14" height="14">
                 <path d="M12 3 L18 15 L12 12 L6 15 Z" fill="#c7dcc0" />
@@ -223,6 +225,7 @@
           <span id="badge-hood" class="pill pill-active">Hood Up [H]</span>
           <span id="badge-sense" class="pill pill-off">Ranger Sense [Q]</span>
           <span id="badge-horse" class="pill pill-off">Tug: Whistle [T]</span>
+          <span id="badge-supplies" class="pill pill-gold hidden"></span>
         </div>
         <div id="health-wrap">
           <div id="health-track">
@@ -291,6 +294,7 @@
             placeholder="e.g. Will or Erag"
             value="Will"
           />
+          <button id="main-coin-pill" class="coin-pill-btn" type="button" title="Open Ranger Shop">🪙 50 Marks</button>
         </div>
 
         <div class="mode-grid">
@@ -308,6 +312,7 @@
         </div>
 
         <div class="main-menu-footer">
+          <button id="btn-main-shop" class="secondary-btn shop-accent-btn">Ranger Shop 🪙</button>
           <button id="btn-main-maps" class="secondary-btn">Select Map (5 Regions)</button>
           <button id="btn-main-badges" class="secondary-btn">Badges &amp; Trophies</button>
           <button id="btn-main-controls" class="secondary-btn">Controls &amp; Settings</button>
@@ -427,6 +432,7 @@
           </div>
           <div class="top-right-btns">
             <span id="oakleaf-summary" class="oakleaf-counter" title="Golden Oakleaves earned from Optional Bonus Objectives">✦ 0/28 Oakleaves</span>
+            <button id="campaign-shop-btn" class="ghost-btn" title="Open Ranger Shop">Shop (🪙 50)</button>
             <button id="campaign-badges-btn" class="ghost-btn" title="View earned Ranger Badges &amp; Trophies">Badges (0/12)</button>
             <button id="campaign-map-select-btn" class="ghost-btn" title="Choose playable map environment">Maps (5)</button>
             <button id="unlock-all-btn" class="ghost-btn" title="Unlock all 28 missions immediately">Unlock All</button>
@@ -639,6 +645,7 @@
         <p id="end-kicker" class="subtitle">MISSION COMPLETE</p>
         <h1 id="end-title">The Vanishing Scout</h1>
         <div id="oakleaf-award" class="oakleaf-award hidden"></div>
+        <div id="coin-reward-banner" class="coin-reward-banner hidden"></div>
         <div id="unlock-banner" class="unlock-banner hidden"></div>
         <p id="end-desc" class="story"></p>
         <div id="end-stats" class="stats-row"></div>
@@ -646,6 +653,7 @@
           <button id="end-certificate-btn" class="primary-btn hidden">View Ranger Certificate ✦</button>
           <button id="next-mission-btn" class="primary-btn hidden">Next Mission →</button>
           <button id="restart-btn" class="secondary-btn">Replay Mission</button>
+          <button id="end-shop-btn" class="secondary-btn shop-accent-btn">Ranger Shop 🪙</button>
           <button id="campaign-btn" class="secondary-btn">Campaign Map</button>
           <button id="end-main-menu-btn" class="secondary-btn">Main Menu</button>
         </div>
@@ -686,6 +694,34 @@
           </div>
         </div>
         <div id="badges-grid" class="badges-grid"></div>
+      </div>
+    </div>
+
+    <!-- 8. Ranger Quartermaster Shop Overlay -->
+    <div id="shop-screen" class="screen-overlay hidden">
+      <div class="overlay-card shop-card">
+        <div class="campaign-top">
+          <div>
+            <p class="subtitle">RANGER QUARTERMASTER · SUPPLIES CARRY INTO MISSIONS</p>
+            <h1>Ranger Shop</h1>
+          </div>
+          <div class="top-right-btns">
+            <span id="shop-balance-pill" class="oakleaf-counter shop-balance-pill">🪙 50 Ranger Marks</span>
+            <button id="shop-back-btn" class="ghost-btn" type="button">← Back</button>
+          </div>
+        </div>
+
+        <div class="shop-stipend-bar">
+          <div class="shop-stipend-info">
+            <span class="shop-stipend-kicker">CORPS QUARTERMASTER STIPEND &amp; EARNINGS</span>
+            <span class="shop-stipend-desc">Earn Ranger Marks from mission clears, stealth &amp; headshots, first-time region/finale clears, or claim your daily Corps stipend.</span>
+          </div>
+          <button id="shop-stipend-btn" class="primary-btn shop-stipend-btn" type="button">Claim Daily Stipend (+60 Marks)</button>
+        </div>
+
+        <div id="shop-loadout-summary" class="shop-loadout-bar"></div>
+        <div id="shop-status" class="shop-status hidden" role="status" aria-live="polite"></div>
+        <div id="shop-grid" class="shop-grid"></div>
       </div>
     </div>
 

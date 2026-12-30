@@ -2636,3 +2636,324 @@ body.touch-active #feed-log {
     grid-template-columns: 1fr;
   }
 }
+
+/* Ranger Marks Coin Pills & Ranger Shop Modal */
+.hud-coin-badge {
+  color: #f6dc82;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.pill-gold {
+  border-color: rgba(242, 207, 102, 0.65);
+  color: #fce594;
+  background: rgba(54, 46, 18, 0.72);
+  opacity: 1;
+}
+
+.coin-pill-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 207, 102, 0.62);
+  background: linear-gradient(180deg, rgba(64, 54, 22, 0.88), rgba(34, 30, 14, 0.92));
+  color: #fce491;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.coin-pill-btn:hover {
+  transform: translateY(-1px);
+  border-color: #ffe285;
+  box-shadow: 0 4px 14px rgba(242, 207, 102, 0.25);
+}
+
+.shop-accent-btn {
+  border-color: rgba(242, 207, 102, 0.58);
+  color: #fce594;
+}
+
+.shop-accent-btn:hover {
+  border-color: #ffe285;
+  background: rgba(58, 48, 20, 0.82);
+}
+
+.coin-reward-banner {
+  margin: 0 auto 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(62, 50, 18, 0.82), rgba(28, 42, 26, 0.82));
+  border: 1px solid rgba(242, 207, 102, 0.58);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fce69a;
+}
+
+.shop-card {
+  max-width: 980px;
+  max-height: 92vh;
+  overflow-y: auto;
+  text-align: left;
+  padding: 22px 26px;
+}
+
+.shop-balance-pill {
+  border-color: rgba(242, 207, 102, 0.68);
+  color: #fde48c;
+  background: rgba(56, 46, 18, 0.78);
+}
+
+.shop-stipend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 15px;
+  margin-bottom: 12px;
+  border-radius: 11px;
+  background: linear-gradient(95deg, rgba(50, 44, 20, 0.82), rgba(20, 34, 25, 0.84));
+  border: 1px solid rgba(236, 202, 106, 0.48);
+}
+
+.shop-stipend-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 320px;
+}
+
+.shop-stipend-kicker {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #f6db81;
+}
+
+.shop-stipend-desc {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(238, 232, 212, 0.86);
+}
+
+.shop-stipend-btn {
+  padding: 9px 18px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.shop-stipend-btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.shop-loadout-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: rgba(11, 19, 14, 0.72);
+  border: 1px solid rgba(178, 202, 168, 0.24);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  color: #cfe0c8;
+}
+
+.shop-loadout-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(26, 42, 30, 0.85);
+  border: 1px solid rgba(154, 198, 144, 0.36);
+  color: #dff0d8;
+  font-weight: 600;
+}
+
+.shop-loadout-chip.active {
+  border-color: rgba(242, 207, 102, 0.58);
+  color: #fce594;
+}
+
+.shop-status {
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border-radius: 9px;
+  background: rgba(18, 46, 32, 0.84);
+  border: 1px solid rgba(126, 224, 148, 0.55);
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #a9f4be;
+}
+
+.shop-status.error {
+  background: rgba(58, 20, 18, 0.84);
+  border-color: rgba(240, 112, 98, 0.6);
+  color: #ffb9b0;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.shop-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 15px;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(20, 32, 24, 0.86), rgba(11, 18, 13, 0.9));
+  border: 1px solid rgba(184, 206, 174, 0.25);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.shop-item-card:hover {
+  border-color: rgba(236, 202, 106, 0.58);
+  transform: translateY(-1px);
+}
+
+.shop-item-card.maxed {
+  border-color: rgba(132, 218, 146, 0.45);
+}
+
+.shop-item-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shop-item-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+  background: rgba(30, 46, 34, 0.9);
+  border: 1px solid rgba(232, 202, 118, 0.42);
+  flex-shrink: 0;
+}
+
+.shop-item-titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shop-item-cat {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a6cb9e;
+}
+
+.shop-item-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f7f0da;
+  line-height: 1.2;
+}
+
+.shop-item-sub {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f4d87e;
+}
+
+.shop-item-desc {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: rgba(226, 224, 210, 0.8);
+}
+
+.shop-item-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shop-owned-tag {
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #b4d8ae;
+}
+
+.shop-buy-btn {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 207, 102, 0.72);
+  background: linear-gradient(180deg, rgba(84, 118, 72, 0.92), rgba(46, 72, 42, 0.96));
+  color: #fff6dc;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+
+.shop-buy-btn:hover:not(:disabled) {
+  border-color: #ffe58e;
+  box-shadow: 0 4px 12px rgba(242, 207, 102, 0.25);
+}
+
+.shop-buy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: rgba(24, 32, 26, 0.75);
+  border-color: rgba(182, 196, 178, 0.25);
+  color: rgba(220, 218, 204, 0.65);
+}
+
+@media (max-width: 900px) {
+  .shop-card {
+    padding: 16px 14px;
+    max-height: none;
+  }
+
+  .shop-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .player-name-bar {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .shop-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shop-stipend-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .shop-stipend-btn {
+    width: 100%;
+  }
+}
